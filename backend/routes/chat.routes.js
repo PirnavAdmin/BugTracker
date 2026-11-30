@@ -1,5 +1,6 @@
 const express = require("express");
 const {
+  renameConversation,
   clearConversationHistory,
   addConversationParticipants,
   createConversation,
@@ -33,6 +34,7 @@ router.get("/conversations", protect, getConversations);
 router.get("/quick-chat/active", protect, getActiveQuickChatMessages);
 router.post("/quick-chat/handle", protect, handleQuickChatMessage);
 router.post("/conversations", protect, createConversation);
+router.patch("/conversations/:id/name", protect, renameConversation);
 router.post("/conversations/:id/participants", protect, addConversationParticipants);
 router.delete("/conversations/:id/participants/:userId", protect, removeConversationParticipant);
 router.post("/conversations/:id/clear-history", protect, clearConversationHistory);
