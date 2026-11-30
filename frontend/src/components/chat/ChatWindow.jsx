@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import ChatHeader from "@/components/chat/ChatHeader";
 import MessageBubble from "@/components/chat/MessageBubble";
 import MessageInput from "@/components/chat/MessageInput";
-import { fetchChatAttachmentBlob } from "@/lib/api";
+import { fetchChatAttachmentBlob, searchChatUsers } from "@/lib/api";
 import { useChatStore } from "@/lib/chatStore";
 import { cn, formatRelativeDateLabel, getIndianDateKey } from "@/lib/utils";
 
@@ -173,6 +173,10 @@ const ChatWindow = memo(
     const [editingMessage, setEditingMessage] = useState(null);
     const [forwardingMessage, setForwardingMessage] = useState(null);
     const [forwardSearch, setForwardSearch] = useState("");
+    const [forwardUsers, setForwardUsers] = useState([]);
+    const [isSearchingForwardUsers, setIsSearchingForwardUsers] = useState(false);
+    const [isForwarding, setIsForwarding] = useState(false);
+    const [forwardError, setForwardError] = useState("");
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchMatchIndex, setSearchMatchIndex] = useState(0);
@@ -182,6 +186,7 @@ const ChatWindow = memo(
     const editMessageStore = useChatStore((state) => state.editMessage);
     const deleteMessageStore = useChatStore((state) => state.deleteMessage);
     const sendMessageStore = useChatStore((state) => state.sendMessage);
+    const createDirectConversation = useChatStore((state) => state.createDirectConversation);
     const conversations = useChatStore((state) => state.conversations);
 
     // Reset interaction state on conversation switch
@@ -190,6 +195,9 @@ const ChatWindow = memo(
       setEditingMessage(null);
       setForwardingMessage(null);
       setForwardSearch("");
+      setForwardUsers([]);
+      setForwardError("");
+      setIsForwarding(false);
       setSearchQuery("");
       setIsSearchOpen(false);
       setSearchMatchIndex(0);
@@ -285,21 +293,45 @@ const ChatWindow = memo(
 
     const handleForwardTo = useCallback(
       async (targetConvId) => {
-        if (!targetConvId || !forwardingMessage) return;
+        if (!targetConvId || !forwardingMessage || isForwarding) return;
+        setIsForwarding(true);
+        setForwardError("");
         try {
-          await sendMessageStore({
+          const result = await sendMessageStore({
             conversationId: targetConvId,
             message: forwardingMessage.message || "",
             attachments: forwardingMessage.attachments || [],
             metadata: { forwarded: true },
           });
+          if (!result) throw new Error("Unable to forward this message.");
           setForwardingMessage(null);
           setForwardSearch("");
+          setForwardUsers([]);
         } catch (err) {
           console.error("Failed to forward message:", err);
+          setForwardError(err?.response?.data?.message || err?.message || "Unable to forward this message.");
+        } finally {
+          setIsForwarding(false);
         }
       },
-      [forwardingMessage, sendMessageStore]
+      [forwardingMessage, isForwarding, sendMessageStore]
+    );
+
+    const handleForwardToUser = useCallback(
+      async (user) => {
+        if (!user?._id || isForwarding) return;
+        setIsForwarding(true);
+        setForwardError("");
+        try {
+          const directConversation = await createDirectConversation(getId(user), { activate: false });
+          if (!directConversation) throw new Error("Unable to open a direct conversation.");
+          await handleForwardTo(getId(directConversation));
+        } catch (error) {
+          setIsForwarding(false);
+          setForwardError(error?.response?.data?.message || error?.message || "Unable to forward this message.");
+        }
+      },
+      [createDirectConversation, handleForwardTo, isForwarding]
     );
 
     const handleMarkAsUnread = useCallback(() => {
@@ -313,13 +345,71 @@ const ChatWindow = memo(
       }));
     }, [conversationId]);
 
+    const getForwardConversationName = useCallback((conversation) => {
+      if (conversation?.type === "direct") {
+        const teammate = (conversation.participants || []).find(
+          (participant) => getId(participant) !== currentUserId
+        );
+        return teammate?.name || "Direct message";
+      }
+      return conversation?.name || conversation?.projectId?.name || conversation?.teamId?.name || "Group chat";
+    }, [currentUserId]);
+
     const filteredForwardConversations = useMemo(() => {
       const q = forwardSearch.trim().toLowerCase();
       return (conversations || []).filter((c) => {
-        const name = (c.name || "Chat").toLowerCase();
+        const name = getForwardConversationName(c).toLowerCase();
         return !q || name.includes(q);
       });
-    }, [conversations, forwardSearch]);
+    }, [conversations, forwardSearch, getForwardConversationName]);
+
+    const existingDirectUserIds = useMemo(() => new Set(
+      (conversations || [])
+        .filter((conversation) => conversation.type === "direct")
+        .map((conversation) => (conversation.participants || []).find(
+          (participant) => getId(participant) !== currentUserId
+        ))
+        .map(getId)
+        .filter(Boolean)
+    ), [conversations, currentUserId]);
+
+    const filteredForwardUsers = useMemo(
+      () => forwardUsers.filter((user) =>
+        getId(user) !== currentUserId && !existingDirectUserIds.has(getId(user))
+      ),
+      [currentUserId, existingDirectUserIds, forwardUsers]
+    );
+
+    useEffect(() => {
+      const query = forwardSearch.trim();
+      if (!forwardingMessage || query.length < 2) {
+        setForwardUsers([]);
+        setIsSearchingForwardUsers(false);
+        return undefined;
+      }
+
+      let isCurrent = true;
+      setIsSearchingForwardUsers(true);
+      setForwardError("");
+      const timeoutId = window.setTimeout(async () => {
+        try {
+          const users = await searchChatUsers(query);
+          if (isCurrent) setForwardUsers(users);
+        } catch (error) {
+          if (isCurrent) {
+            setForwardUsers([]);
+            setForwardError(error?.response?.data?.message || "Unable to search workspace members.");
+          }
+        } finally {
+          if (isCurrent) setIsSearchingForwardUsers(false);
+        }
+      }, 250);
+
+      return () => {
+        isCurrent = false;
+        window.clearTimeout(timeoutId);
+      };
+    }, [forwardSearch, forwardingMessage]);
 
     const messageRows = useMemo(() => {
       const rows = [];
@@ -607,28 +697,58 @@ const ChatWindow = memo(
                 className="mb-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
 
-              <div className="max-h-52 space-y-1 overflow-y-auto">
+              <div className="max-h-60 space-y-1 overflow-y-auto">
                 {filteredForwardConversations.length > 0 ? (
                   filteredForwardConversations.map((c) => (
                     <button
                       key={getId(c)}
                       type="button"
                       onClick={() => handleForwardTo(getId(c))}
-                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                      disabled={isForwarding}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition hover:bg-blue-50 disabled:opacity-50 dark:hover:bg-blue-950/40"
                     >
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {c.name || "Chat"}
+                        {getForwardConversationName(c)}
                       </span>
                       <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400">
                         Forward
                       </span>
                     </button>
                   ))
-                ) : (
+                ) : null}
+
+                {filteredForwardUsers.length ? (
+                  <div className="pt-2">
+                    <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">People</p>
+                    {filteredForwardUsers.map((user) => (
+                      <button
+                        key={getId(user)}
+                        type="button"
+                        onClick={() => handleForwardToUser(user)}
+                        disabled={isForwarding}
+                        className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-xs transition hover:bg-blue-50 disabled:opacity-50 dark:hover:bg-blue-950/40"
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold text-slate-800 dark:text-slate-200">{user.name || "Workspace member"}</span>
+                          <span className="mt-0.5 block truncate text-[11px] text-slate-500 dark:text-slate-400">{user.email || user.role || "Direct message"}</span>
+                        </span>
+                        <span className="shrink-0 rounded-lg bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400">
+                          {isForwarding ? "Forwarding..." : "Forward"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+
+                {isSearchingForwardUsers ? (
+                  <p className="py-4 text-center text-xs text-slate-400">Searching people...</p>
+                ) : null}
+                {forwardError ? <p role="alert" className="px-3 py-2 text-xs text-rose-600">{forwardError}</p> : null}
+                {!filteredForwardConversations.length && !filteredForwardUsers.length && !isSearchingForwardUsers && !forwardError ? (
                   <p className="py-4 text-center text-xs text-slate-400">
-                    No conversations found
+                    {forwardSearch.trim().length < 2 ? "Type at least 2 characters to find people" : "No conversations or people found"}
                   </p>
-                )}
+                ) : null}
               </div>
             </div>
           </div>

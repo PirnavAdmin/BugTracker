@@ -342,7 +342,7 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
-  createDirectConversation: async (userId) => {
+  createDirectConversation: async (userId, { activate = true } = {}) => {
       const conversation = normalizeConversation(
       await createChatConversation({
         type: "direct",
@@ -358,7 +358,11 @@ export const useChatStore = create((set, get) => ({
       searchResults: [],
     }));
 
-    await get().setActiveConversation(getId(conversation));
+    if (activate) {
+      await get().setActiveConversation(getId(conversation));
+    }
+
+    return conversation;
   },
 
   createGroupConversation: async ({ name, participants = [] }) => {

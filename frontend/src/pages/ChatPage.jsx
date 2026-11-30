@@ -610,20 +610,22 @@ const ChatPage = () => {
   return (
     <div className="flex h-full w-full overflow-hidden bg-slate-100">
       <ChatModuleNav activeModule={activeModule} onSelect={setActiveModule} />
-      <ChatSidebar
-        activeConversationId={activeConversationId}
-        conversations={filteredConversations}
-        currentUserId={getId(user)}
-        isOpen={isSidebarOpen}
-        onlineUsers={onlineUsers}
-        onClose={() => setIsSidebarOpen(false)}
-        onCreateDirect={createDirectConversation}
-        onCreateGroup={createGroupConversation}
-        onDelete={deleteConversation}
-        onSearch={searchUsers}
-        onSelect={handleSelectConversation}
-        searchResults={searchResults}
-      />
+      {activeModule === "chats" ? (
+        <ChatSidebar
+          activeConversationId={activeConversationId}
+          conversations={filteredConversations}
+          currentUserId={getId(user)}
+          isOpen={isSidebarOpen}
+          onlineUsers={onlineUsers}
+          onClose={() => setIsSidebarOpen(false)}
+          onCreateDirect={createDirectConversation}
+          onCreateGroup={createGroupConversation}
+          onDelete={deleteConversation}
+          onSearch={searchUsers}
+          onSelect={handleSelectConversation}
+          searchResults={searchResults}
+        />
+      ) : null}
       {renderModuleContent()}
       <ChatMeetingDialog
         conversation={meetingConversation}
