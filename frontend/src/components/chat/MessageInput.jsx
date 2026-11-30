@@ -1,21 +1,13 @@
 import { Suspense, lazy, memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlertCircle,
-  Bold,
-  Code,
   CornerDownRight,
-  FileCode,
   FileText,
-  Italic,
-  List,
   LoaderCircle,
   Paperclip,
   Pencil,
-  Quote,
   Send,
   SmilePlus,
-  Strikethrough,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -91,8 +83,6 @@ const MessageInput = memo(
     const [value, setValue] = useState("");
     const [attachments, setAttachments] = useState([]);
     const [isEmojiOpen, setIsEmojiOpen] = useState(false);
-    const [showFormatting, setShowFormatting] = useState(false);
-    const [isImportant, setIsImportant] = useState(false);
     const [uploadError, setUploadError] = useState("");
     const textareaRef = useRef(null);
     const fileInputRef = useRef(null);
@@ -168,30 +158,6 @@ const MessageInput = memo(
       setValue((currentValue) => `${currentValue}${emojiData?.emoji || ""}`);
       setIsEmojiOpen(false);
       textareaRef.current?.focus();
-    };
-
-    // Formatting insertion helper (Markdown syntax)
-    const applyFormatting = (prefix, suffix = prefix) => {
-      const textarea = textareaRef.current;
-      if (!textarea) return;
-
-      const start = textarea.selectionStart || 0;
-      const end = textarea.selectionEnd || 0;
-      const selectedText = value.substring(start, end);
-
-      const before = value.substring(0, start);
-      const after = value.substring(end);
-
-      const newText = `${before}${prefix}${selectedText || "text"}${suffix}${after}`;
-      setValue(newText);
-
-      setTimeout(() => {
-        textarea.focus();
-        textarea.setSelectionRange(
-          start + prefix.length,
-          start + prefix.length + (selectedText.length || 4)
-        );
-      }, 10);
     };
 
     const handleAttachmentSelect = async (event) => {
@@ -309,28 +275,23 @@ const MessageInput = memo(
         return;
       }
 
-      const metadata = {
-        ...(replyingTo
-          ? {
-              replyTo: {
-                id: replyingTo._id,
-                senderName: replyingTo.senderName,
-                text: replyingTo.text,
-              },
-            }
-          : {}),
-        ...(isImportant ? { priority: "important" } : {}),
-      };
+      const metadata = replyingTo
+        ? {
+            replyTo: {
+              id: replyingTo._id,
+              senderName: replyingTo.senderName,
+              text: replyingTo.text,
+            },
+          }
+        : null;
 
       onSend({
         conversationId,
         message,
         attachments: uploadedAttachments,
         currentUser,
-        metadata: Object.keys(metadata).length ? metadata : null,
+        metadata,
       });
-
-      setIsImportant(false);
 
       attachments.forEach((attachment) => {
         if (attachment.previewUrl) {
@@ -446,116 +407,6 @@ const MessageInput = memo(
           </div>
         ) : null}
 
-        {/* Teams Formatting Bar (optional expansion) */}
-        {showFormatting ? (
-          <div className="mb-2 flex items-center gap-1 rounded-xl border border-slate-200/80 bg-white/90 px-2 py-1 shadow-xs dark:border-slate-800 dark:bg-slate-800/80">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              onClick={() => applyFormatting("**")}
-              title="Bold (**text**)"
-            >
-              <Bold className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              onClick={() => applyFormatting("*")}
-              title="Italic (*text*)"
-            >
-              <Italic className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              onClick={() => applyFormatting("~~")}
-              title="Strikethrough (~~text~~)"
-            >
-              <Strikethrough className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              onClick={() => applyFormatting("`")}
-              title="Inline Code (`code`)"
-            >
-              <Code className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              onClick={() => applyFormatting("```\n", "\n```")}
-              title="Code Block (```)"
-            >
-              <FileCode className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              onClick={() => applyFormatting("- ")}
-              title="Bullet List (- item)"
-            >
-              <List className="h-3.5 w-3.5" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              onClick={() => applyFormatting("> ")}
-              title="Quote (> quote)"
-            >
-              <Quote className="h-3.5 w-3.5" />
-            </Button>
-            <div className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className={cn(
-                "h-7 w-7 transition-colors",
-                isImportant
-                  ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
-              )}
-              onClick={() => setIsImportant((current) => !current)}
-              title={isImportant ? "Important message (active)" : "Mark as Important (!)"}
-            >
-              <AlertCircle className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        ) : null}
-
-        {/* Teams Important Banner */}
-        {isImportant && !isEditing ? (
-          <div className="mb-2 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-1.5 text-xs font-bold text-rose-700 shadow-xs dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
-            <div className="flex items-center gap-1.5">
-              <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
-              <span>Marked as Important message</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsImportant(false)}
-              className="rounded-full p-0.5 text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900"
-              title="Cancel important"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : null}
-
         {/* Main Composer Box */}
         <div className="relative flex min-h-[52px] items-center gap-1.5 rounded-[22px] border border-slate-200/90 bg-white p-1.5 shadow-xs focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 dark:border-slate-800 dark:bg-slate-950 sm:gap-2 sm:p-2">
           {/* Hidden File Input */}
@@ -582,24 +433,6 @@ const MessageInput = memo(
               <Paperclip className="h-4 w-4" />
             </Button>
           ) : null}
-
-          {/* Formatting Toggle */}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "h-8 w-8 shrink-0 transition-colors sm:h-9 sm:w-9",
-              showFormatting
-                ? "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            )}
-            aria-label="Format text"
-            title="Text formatting tools"
-            onClick={() => setShowFormatting((current) => !current)}
-          >
-            <Bold className="h-4 w-4" />
-          </Button>
 
           {/* Textarea */}
           <Textarea

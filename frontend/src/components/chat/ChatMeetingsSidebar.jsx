@@ -79,11 +79,11 @@ const ChatMeetingsSidebar = ({
         <button
           type="button"
           onClick={onNewMeeting}
-          className="flex h-11 w-11 items-center justify-center rounded-2xl border border-blue-400/30 bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm transition hover:from-blue-600 hover:to-blue-700"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-blue-400/30 bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm transition hover:from-blue-600 hover:to-blue-700"
           title="New meeting"
           aria-label="New meeting"
         >
-          <CalendarDays className="h-5 w-5" />
+          <CalendarDays className="h-4 w-4" />
         </button>
         <div className="flex flex-col items-center gap-3">
           {meetings.slice(0, 4).map((meeting) => (
@@ -91,11 +91,11 @@ const ChatMeetingsSidebar = ({
               key={meeting._id}
               type="button"
               onClick={() => onJoin(meeting)}
-              className="flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-100 hover:text-slate-950"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition hover:bg-slate-100 hover:text-slate-950"
               title={meeting.title}
               aria-label={meeting.title}
             >
-              <CalendarDays className="h-5 w-5" />
+              <CalendarDays className="h-4 w-4" />
             </button>
           ))}
         </div>
