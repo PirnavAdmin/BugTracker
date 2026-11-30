@@ -10,10 +10,10 @@ export const ANALYTICS_SUBPANEL_CLASS =
   "rounded-[16px] border border-white/55 bg-white/54 shadow-sm backdrop-blur-xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-slate-900/58";
 
 export const ANALYTICS_FIELD_CLASS =
-  "h-11 rounded-2xl border-white/60 bg-white/78 text-slate-800 shadow-[0_16px_30px_-24px_rgba(15,23,42,0.3)] backdrop-blur-xl dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-100";
+  "h-10 w-full min-w-0 rounded-2xl border border-gray-300 bg-white px-3.5 text-sm text-slate-800 shadow-sm transition hover:border-gray-400 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-600";
 
 export const ANALYTICS_SELECT_CLASS =
-  "h-11 w-full rounded-2xl border border-white/60 bg-white/78 px-4 text-sm font-semibold text-slate-700 shadow-[0_16px_30px_-24px_rgba(15,23,42,0.3)] outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-500/25 dark:border-white/10 dark:bg-slate-950/60 dark:text-slate-100";
+  "field-select h-10 w-full min-w-0 rounded-2xl border border-gray-300 bg-white px-3.5 text-sm font-medium text-slate-800 shadow-sm transition hover:border-gray-400 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-600";
 
 export const CHART_GRID_COLOR = "rgba(148, 163, 184, 0.24)";
 
