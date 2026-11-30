@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertCircle,
@@ -475,10 +476,11 @@ const MessageBubble = memo(
     const [showMoreActions, setShowMoreActions] = useState(false);
     const [showReadReceipts, setShowReadReceipts] = useState(false);
     const [isPinned, setIsPinned] = useState(Boolean(message?.metadata?.isPinned || message?.isPinned));
-    const [pickerOpenUpward, setPickerOpenUpward] = useState(true);
+    const [pickerCoords, setPickerCoords] = useState(null);
     const [quickReactions, setQuickReactions] = useState(() => getStoredCustomReactions());
     const [skinTone, setSkinTone] = useState(() => getStoredSkinTone());
     const actionMenuRef = useRef(null);
+    const moreReactionsBtnRef = useRef(null);
     const pickerPopoverRef = useRef(null);
 
     useEffect(() => {
@@ -498,21 +500,14 @@ const MessageBubble = memo(
     }, []);
 
     useEffect(() => {
-      if (showMoreReactions && pickerPopoverRef.current) {
-        const rect = pickerPopoverRef.current.getBoundingClientRect();
-        if (rect.top < 70) {
-          setPickerOpenUpward(false);
-        } else {
-          setPickerOpenUpward(true);
-        }
-      }
-    }, [showMoreReactions]);
-
-    useEffect(() => {
       if (!showMoreActions && !showMoreReactions && !showReadReceipts) return;
 
       const handleClickOutside = (event) => {
-        if (actionMenuRef.current && !actionMenuRef.current.contains(event.target)) {
+        const inActionMenu = actionMenuRef.current?.contains(event.target);
+        const inPicker = pickerPopoverRef.current?.contains(event.target);
+        const inPortal = Boolean(event.target?.closest?.('[data-teams-reaction-portal="true"]'));
+
+        if (!inActionMenu && !inPicker && !inPortal) {
           setShowMoreActions(false);
           setShowMoreReactions(false);
           setShowReadReceipts(false);
@@ -555,6 +550,42 @@ const MessageBubble = memo(
     const isEdited = Boolean(message?.edited);
     const isImportant = message?.metadata?.priority === "important";
     const replyTo = message?.metadata?.replyTo;
+
+    const updatePickerPosition = useCallback(() => {
+      const btn = moreReactionsBtnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const pickerWidth = Math.min(345, window.innerWidth - 24);
+      const pickerHeight = Math.min(440, window.innerHeight - 24);
+      const margin = 12;
+
+      let left = isOwn ? rect.right - pickerWidth : rect.left;
+      left = Math.max(margin, Math.min(left, window.innerWidth - pickerWidth - margin));
+
+      let top;
+      if (rect.top >= pickerHeight + 16) {
+        top = rect.top - pickerHeight - 8;
+      } else {
+        top = rect.bottom + 8;
+      }
+      top = Math.max(margin, Math.min(top, window.innerHeight - pickerHeight - margin));
+
+      setPickerCoords({ top, left });
+    }, [isOwn]);
+
+    useEffect(() => {
+      if (!showMoreReactions) {
+        setPickerCoords(null);
+        return;
+      }
+      updatePickerPosition();
+      window.addEventListener("resize", updatePickerPosition);
+      window.addEventListener("scroll", updatePickerPosition, true);
+      return () => {
+        window.removeEventListener("resize", updatePickerPosition);
+        window.removeEventListener("scroll", updatePickerPosition, true);
+      };
+    }, [showMoreReactions, updatePickerPosition]);
 
     // Group reactions by emoji
     const groupedReactions = useMemo(() => {
@@ -785,6 +816,7 @@ const MessageBubble = memo(
                   {/* More Reactions Palette */}
                   <div className="group/more relative shrink-0">
                     <button
+                      ref={moreReactionsBtnRef}
                       type="button"
                       onClick={() => {
                         setShowMoreReactions((cur) => !cur);
@@ -800,33 +832,31 @@ const MessageBubble = memo(
                       <TeamsMoreReactionsIcon className="h-6 w-6" />
                     </button>
 
-                    {/* Teams Tooltip on hover (hidden when picker is open) */}
-                    {!showMoreReactions ? (
-                      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/more:flex items-center px-2 py-0.5 text-[11px] font-medium text-slate-700 bg-white dark:bg-slate-800 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 rounded-md shadow-md whitespace-nowrap z-50">
-                        More reactions
-                      </div>
-                    ) : null}
-
-                    {/* Teams Reaction Picker Box (Screenshot 3) */}
-                    {showMoreReactions ? (
-                      <div
-                        ref={pickerPopoverRef}
-                        className={cn(
-                          "absolute z-50",
-                          pickerOpenUpward ? "bottom-full mb-2" : "top-full mt-2",
-                          isOwn ? "right-0" : "left-0"
-                        )}
-                      >
-                        <TeamsReactionPicker
-                          onSelect={(emoji) => {
-                            onReact?.(messageId, emoji);
-                            setShowMoreReactions(false);
-                          }}
-                          onClose={() => setShowMoreReactions(false)}
-                          isOwn={isOwn}
-                        />
-                      </div>
-                    ) : null}
+                    {/* Teams Reaction Picker Box (Portaled & Viewport-Clamped) */}
+                    {showMoreReactions && pickerCoords
+                      ? createPortal(
+                          <div
+                            ref={pickerPopoverRef}
+                            data-teams-reaction-portal="true"
+                            style={{
+                              position: "fixed",
+                              top: `${pickerCoords.top}px`,
+                              left: `${pickerCoords.left}px`,
+                              zIndex: 90,
+                            }}
+                          >
+                            <TeamsReactionPicker
+                              onSelect={(emoji) => {
+                                onReact?.(messageId, emoji);
+                                setShowMoreReactions(false);
+                              }}
+                              onClose={() => setShowMoreReactions(false)}
+                              isOwn={isOwn}
+                            />
+                          </div>,
+                          document.body
+                        )
+                      : null}
                   </div>
 
                   <div className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
