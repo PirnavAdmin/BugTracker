@@ -515,7 +515,8 @@ const MessageBubble = memo(
     const messageId = getId(message);
     const sender = message?.senderId || {};
     const isOwn = getId(sender) === String(currentUserId);
-    const seenCount = Array.isArray(message?.seenBy) ? message.seenBy.length : 0;
+    const seenList = Array.isArray(message?.seenBy) ? message.seenBy : [];
+    const seenCount = seenList.length;
     const isDeleted = Boolean(message?.deleted);
     const isEdited = Boolean(message?.edited);
     const isImportant = message?.metadata?.priority === "important";
@@ -569,8 +570,6 @@ const MessageBubble = memo(
       return map;
     }, [participants]);
 
-    const seenList = Array.isArray(message?.seenBy) ? message.seenBy : [];
-    const seenCount = seenList.length;
     const totalParticipants = Math.max(participants.length, seenCount, 1);
     const displaySeen = seenCount > 0 ? seenCount : (seenCount === 0 && !isOwn ? 1 : Math.min(1, totalParticipants));
     const displayTotal = totalParticipants;
