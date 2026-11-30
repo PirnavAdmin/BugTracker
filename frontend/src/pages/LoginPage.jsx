@@ -174,12 +174,16 @@ export default function LoginPage({ signup = false }) {
       </header>
       <div className="mx-auto grid max-w-5xl items-center gap-10 py-6 lg:grid-cols-[1fr_430px] lg:py-4">
         <section className="relative isolate hidden min-h-[26rem] overflow-hidden lg:flex lg:flex-col lg:justify-center">
-          <img
+          <div
             aria-hidden="true"
-            className="pointer-events-none absolute left-[53%] top-1/2 w-[min(92%,34rem)] -translate-x-1/2 -translate-y-1/2 select-none opacity-[0.075] mix-blend-multiply"
-            src="/icons/curecode-icon-master.png"
-            alt=""
-          />
+            className="pointer-events-none absolute left-[53%] top-1/2 h-[34rem] w-[28rem] max-w-[92%] -translate-x-1/2 -translate-y-1/2 overflow-hidden opacity-[0.14]"
+          >
+            <img
+              className="absolute left-0 top-1/2 h-full w-auto max-w-none -translate-y-1/2 select-none"
+              src={pirnavLogo}
+              alt=""
+            />
+          </div>
           <div className="relative z-10 max-w-[34rem]">
             <p className="text-sm font-bold uppercase tracking-widest text-violet-700">
               CureCode workspace

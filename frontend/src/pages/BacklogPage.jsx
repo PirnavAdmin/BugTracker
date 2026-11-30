@@ -342,7 +342,7 @@ const PlanningFilters = ({
   return (
     <section aria-labelledby="planning-filters-heading" className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
       <h2 id="planning-filters-heading" className="sr-only">Planning filters</h2>
-      <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-[minmax(180px,1.5fr)_repeat(3,minmax(120px,1fr))_auto_auto]">
+      <div className="grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(150px,1.5fr)_repeat(3,minmax(110px,1fr))_minmax(150px,auto)_auto]">
         <PlanningFilterSelect label="Project" value={filters.projectId} onChange={(value) => onChange("projectId", value)}>
           <option value="">Choose project</option>
           {projects.map((project) => (
@@ -379,7 +379,7 @@ const PlanningFilters = ({
         <Button
           type="button"
           variant="outline"
-          className="h-11 w-full rounded-lg border-blue-200 px-3 text-blue-700 hover:bg-blue-50"
+          className="h-11 w-full whitespace-nowrap rounded-lg border-blue-200 px-3 text-blue-700 hover:bg-blue-50"
           aria-expanded={isAdvancedOpen}
           aria-controls="planning-advanced-filters"
           onClick={onToggleAdvanced}
@@ -388,7 +388,7 @@ const PlanningFilters = ({
           <span>More Filters{advancedCount ? ` (${advancedCount})` : ""}</span>
           <ChevronDown className={cn("h-4 w-4 transition-transform", isAdvancedOpen && "rotate-180")} />
         </Button>
-        <Button type="button" variant="ghost" className="h-11 w-full rounded-lg px-3" onClick={onResetFilters}>
+        <Button type="button" variant="ghost" className="h-11 w-full whitespace-nowrap rounded-lg px-3" onClick={onResetFilters}>
           <TimerReset className="h-4 w-4" />
           Reset
         </Button>

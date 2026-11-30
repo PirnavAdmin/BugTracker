@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ChatHeader from "@/components/chat/ChatHeader";
 import MessageBubble from "@/components/chat/MessageBubble";
@@ -33,6 +33,8 @@ const ChatWindow = memo(
     // Microsoft Teams-inspired states
     const [replyingTo, setReplyingTo] = useState(null);
     const [editingMessage, setEditingMessage] = useState(null);
+    const [forwardingMessage, setForwardingMessage] = useState(null);
+    const [forwardSearch, setForwardSearch] = useState("");
     const [isSearchOpen, setIsSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchMatchIndex, setSearchMatchIndex] = useState(0);
@@ -40,11 +42,15 @@ const ChatWindow = memo(
     const toggleReaction = useChatStore((state) => state.toggleReaction);
     const editMessageStore = useChatStore((state) => state.editMessage);
     const deleteMessageStore = useChatStore((state) => state.deleteMessage);
+    const sendMessageStore = useChatStore((state) => state.sendMessage);
+    const conversations = useChatStore((state) => state.conversations);
 
     // Reset interaction state on conversation switch
     useEffect(() => {
       setReplyingTo(null);
       setEditingMessage(null);
+      setForwardingMessage(null);
+      setForwardSearch("");
       setSearchQuery("");
       setIsSearchOpen(false);
       setSearchMatchIndex(0);
@@ -136,6 +142,45 @@ const ChatWindow = memo(
       },
       [conversationId, deleteMessageStore]
     );
+
+    const handleForwardTo = useCallback(
+      async (targetConvId) => {
+        if (!targetConvId || !forwardingMessage) return;
+        try {
+          await sendMessageStore({
+            conversationId: targetConvId,
+            message: forwardingMessage.message
+              ? `[Forwarded] ${forwardingMessage.message}`
+              : "[Forwarded attachment]",
+            attachments: forwardingMessage.attachments || [],
+          });
+          setForwardingMessage(null);
+          setForwardSearch("");
+        } catch (err) {
+          console.error("Failed to forward message:", err);
+        }
+      },
+      [forwardingMessage, sendMessageStore]
+    );
+
+    const handleMarkAsUnread = useCallback(() => {
+      if (!conversationId) return;
+      useChatStore.setState((state) => ({
+        conversations: state.conversations.map((c) =>
+          getId(c) === conversationId
+            ? { ...c, unreadCount: Math.max(1, (c.unreadCount || 0) + 1) }
+            : c
+        ),
+      }));
+    }, [conversationId]);
+
+    const filteredForwardConversations = useMemo(() => {
+      const q = forwardSearch.trim().toLowerCase();
+      return (conversations || []).filter((c) => {
+        const name = (c.name || "Chat").toLowerCase();
+        return !q || name.includes(q);
+      });
+    }, [conversations, forwardSearch]);
 
     const messageRows = useMemo(() => {
       const rows = [];
@@ -238,6 +283,7 @@ const ChatWindow = memo(
               ) : (
                 <MessageBubble
                   key={row.id}
+                  conversation={conversation}
                   message={row.message}
                   currentUserId={currentUserId}
                   onReply={(target) => {
@@ -248,6 +294,10 @@ const ChatWindow = memo(
                     setReplyingTo(null);
                     setEditingMessage(target);
                   }}
+                  onForward={(target) => {
+                    setForwardingMessage(target);
+                  }}
+                  onMarkAsUnread={handleMarkAsUnread}
                   onDelete={handleDeleteMessage}
                   onReact={handleReact}
                   onJumpToMessage={handleJumpToMessage}
@@ -275,6 +325,78 @@ const ChatWindow = memo(
           onCancelEdit={() => setEditingMessage(null)}
           onEditMessage={handleSaveEdit}
         />
+
+        {/* Forward Message Modal */}
+        {forwardingMessage ? (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+            onClick={() => {
+              setForwardingMessage(null);
+              setForwardSearch("");
+            }}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Forward message
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForwardingMessage(null);
+                    setForwardSearch("");
+                  }}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Message preview */}
+              <div className="my-3 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
+                <p className="line-clamp-3 italic">
+                  "{forwardingMessage?.message || "Attachment"}"
+                </p>
+              </div>
+
+              {/* Search and list of conversations */}
+              <input
+                type="text"
+                placeholder="Search teammate or channel..."
+                value={forwardSearch}
+                onChange={(e) => setForwardSearch(e.target.value)}
+                className="mb-3 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
+
+              <div className="max-h-52 space-y-1 overflow-y-auto">
+                {filteredForwardConversations.length > 0 ? (
+                  filteredForwardConversations.map((c) => (
+                    <button
+                      key={getId(c)}
+                      type="button"
+                      onClick={() => handleForwardTo(getId(c))}
+                      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                    >
+                      <span className="font-semibold text-slate-800 dark:text-slate-200">
+                        {c.name || "Chat"}
+                      </span>
+                      <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-600 dark:bg-blue-950 dark:text-blue-400">
+                        Forward
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="py-4 text-center text-xs text-slate-400">
+                    No conversations found
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
       </section>
     );
   }
