@@ -173,17 +173,25 @@ export default function LoginPage({ signup = false }) {
         </Link>
       </header>
       <div className="mx-auto grid max-w-5xl items-center gap-10 py-6 lg:grid-cols-[1fr_430px] lg:py-4">
-        <section className="hidden lg:block">
-          <p className="text-sm font-bold uppercase tracking-widest text-violet-700">
-            CureCode workspace
-          </p>
-          <h1 className="mt-4 text-5xl font-black leading-tight">
-            Work with clarity.{" "}
-            <span className="text-violet-700">Deliver with confidence.</span>
-          </h1>
-          <p className="mt-5 max-w-md text-lg leading-8 text-slate-600">
-            A focused workspace for development, QA, project management and collaboration.
-          </p>
+        <section className="relative isolate hidden min-h-[26rem] overflow-hidden lg:flex lg:flex-col lg:justify-center">
+          <img
+            aria-hidden="true"
+            className="pointer-events-none absolute left-[53%] top-1/2 w-[min(92%,34rem)] -translate-x-1/2 -translate-y-1/2 select-none opacity-[0.075] mix-blend-multiply"
+            src="/icons/curecode-icon-master.png"
+            alt=""
+          />
+          <div className="relative z-10 max-w-[34rem]">
+            <p className="text-sm font-bold uppercase tracking-widest text-violet-700">
+              CureCode workspace
+            </p>
+            <h1 className="mt-4 text-5xl font-black leading-tight">
+              Work with clarity.{" "}
+              <span className="text-violet-700">Deliver with confidence.</span>
+            </h1>
+            <p className="mt-5 max-w-md text-lg leading-8 text-slate-600">
+              A focused workspace for development, QA, project management and collaboration.
+            </p>
+          </div>
         </section>
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-8">
           <h2 className="text-2xl font-black">
