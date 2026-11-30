@@ -261,6 +261,7 @@ const Section = ({ title, items, children }) => (
 
 const ChatSidebar = memo(
   ({
+    activeModule = "chats",
     activeConversationId,
     conversations,
     currentUserId,
@@ -287,9 +288,16 @@ const ChatSidebar = memo(
     );
 
     useEffect(() => {
+      if (activeModule === "starred") {
+        setQuery("");
+        setIsCreatingGroup(false);
+        setGroupName("");
+        setSelectedMembers([]);
+        return undefined;
+      }
       const timer = setTimeout(() => onSearch(query), 260);
       return () => clearTimeout(timer);
-    }, [onSearch, query]);
+    }, [activeModule, onSearch, query]);
 
     const resetGroupComposer = () => {
       setIsCreatingGroup(false);
@@ -403,16 +411,18 @@ const ChatSidebar = memo(
             <h1 className="mt-1 text-xl font-extrabold text-slate-950">Chat</h1>
           </div>
           <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              title="New group"
-              aria-label="New group"
-              onClick={() => setIsCreatingGroup((current) => !current)}
-            >
-              {isCreatingGroup ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-            </Button>
+            {activeModule !== "starred" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                title="New group"
+                aria-label="New group"
+                onClick={() => setIsCreatingGroup((current) => !current)}
+              >
+                {isCreatingGroup ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
@@ -426,7 +436,7 @@ const ChatSidebar = memo(
         </div>
 
         <div className="shrink-0 border-b border-white/60 p-4">
-          {isCreatingGroup ? (
+          {activeModule !== "starred" && isCreatingGroup ? (
             <form className="mb-4 space-y-3" onSubmit={handleCreateGroup}>
               <Input
                 value={groupName}
@@ -465,15 +475,17 @@ const ChatSidebar = memo(
             </form>
           ) : null}
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="bg-white/78 pl-10"
-              placeholder={isCreatingGroup ? "Add teammates" : "Search teammates"}
-            />
-          </div>
+          {activeModule !== "starred" ? (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="bg-white/78 pl-10"
+                placeholder={isCreatingGroup ? "Add teammates" : "Search teammates"}
+              />
+            </div>
+          ) : null}
 
           {/* Teams Filter Pills Row */}
           {!isViewingArchived ? (
@@ -544,7 +556,7 @@ const ChatSidebar = memo(
             </div>
           ) : null}
           <AnimatePresence>
-            {query.trim().length >= 2 && searchResults.length ? (
+            {activeModule !== "starred" && query.trim().length >= 2 && searchResults.length ? (
               <motion.div
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}

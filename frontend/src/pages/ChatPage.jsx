@@ -610,8 +610,9 @@ const ChatPage = () => {
   return (
     <div className="flex h-full w-full overflow-hidden bg-slate-100">
       <ChatModuleNav activeModule={activeModule} onSelect={setActiveModule} />
-      {activeModule === "chats" ? (
+      {activeModule === "chats" || activeModule === "starred" ? (
         <ChatSidebar
+          activeModule={activeModule}
           activeConversationId={activeConversationId}
           conversations={filteredConversations}
           currentUserId={getId(user)}
