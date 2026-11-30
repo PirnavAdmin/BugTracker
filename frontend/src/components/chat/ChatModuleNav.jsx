@@ -1,9 +1,7 @@
 import {
-  Archive,
   CalendarDays,
   FolderKanban,
   MessageCircle,
-  Pin,
   Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,10 +10,8 @@ import { cn } from "@/lib/utils";
 const MODULES = [
   { id: "chats", label: "Chats", icon: MessageCircle },
   { id: "meetings", label: "Meetings", icon: CalendarDays },
-  { id: "pinned", label: "Pinned", icon: Pin },
   { id: "files", label: "Shared Files", icon: FolderKanban },
   { id: "starred", label: "Starred", icon: Star },
-  { id: "archives", label: "Archived", icon: Archive },
 ];
 
 const ChatModuleNav = ({ activeModule, onSelect }) => (

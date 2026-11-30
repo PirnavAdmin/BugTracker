@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Archive, CalendarDays, Pin, Star } from "lucide-react";
+import { CalendarDays, Star } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ChatMeetingDialog from "@/components/chat/ChatMeetingDialog";
 import ChatMeetingsPanel from "@/components/chat/ChatMeetingsPanel";
@@ -99,24 +99,10 @@ const ChatPage = () => {
     [activeConversation, conversations, meetingConversationId]
   );
   const filteredConversations = useMemo(() => {
-    if (activeModule === "archives") {
-      return conversations.filter((conversation) => conversation.isArchived);
-    }
-
-    if (activeModule === "pinned") {
-      return conversations.filter(
-        (conversation) => conversation.isPinned && !conversation.isArchived
-      );
-    }
-
     if (activeModule === "starred") {
       return conversations.filter(
         (conversation) => conversation.isStarred && !conversation.isArchived
       );
-    }
-
-    if (activeModule === "chats") {
-      return conversations.filter((conversation) => !conversation.isArchived);
     }
 
     return conversations;
@@ -583,32 +569,14 @@ const ChatPage = () => {
 
 
 
-    if (
-      ["pinned", "starred", "archives"].includes(activeModule) &&
-      !filteredConversations.length
-    ) {
-      const metaByModule = {
-        pinned: {
-          title: "No pinned chats",
-          description: "Pin important chats from the 3-dot menu in the chat header.",
-          icon: <Pin className="h-6 w-6" />,
-        },
-        starred: {
-          title: "No starred chats",
-          description: "Star chats from the 3-dot menu so they appear here.",
-          icon: <Star className="h-6 w-6" />,
-        },
-        archives: {
-          title: "No archived chats",
-          description: "Archived chats will appear here until you restore them.",
-          icon: <Archive className="h-6 w-6" />,
-        },
-      };
-      const meta = metaByModule[activeModule];
-
+    if (activeModule === "starred" && !filteredConversations.length) {
       return (
         <div className="flex h-full flex-1 flex-col overflow-hidden bg-white px-6 py-6">
-          <EmptyState title={meta.title} description={meta.description} icon={meta.icon} />
+          <EmptyState
+            title="No starred chats"
+            description="Star chats from the 3-dot menu so they appear here."
+            icon={<Star className="h-6 w-6" />}
+          />
         </div>
       );
     }

@@ -1,6 +1,21 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Hash, MessageCircle, Pin, Plus, Search, Star, Trash2, UsersRound, X } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeft,
+  Check,
+  ChevronRight,
+  Hash,
+  MessageCircle,
+  Pin,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+  UsersRound,
+  X,
+} from "lucide-react";
 import UserAvatar from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -187,6 +202,29 @@ const ConversationButton = memo(
           >
             <Star className={cn("h-3.5 w-3.5", conversation.isStarred && "fill-amber-500")} />
           </button>
+          <button
+            type="button"
+            title={conversation.isArchived ? "Unarchive chat" : "Archive chat"}
+            aria-label={conversation.isArchived ? "Unarchive chat" : "Archive chat"}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleConversationPreference(getId(conversation), "isArchived");
+            }}
+            className={cn(
+              "flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-slate-200 dark:hover:bg-slate-800",
+              conversation.isArchived
+                ? "text-blue-500"
+                : isActive
+                ? "text-white/80 hover:text-white"
+                : "text-slate-400"
+            )}
+          >
+            {conversation.isArchived ? (
+              <ArchiveRestore className="h-3.5 w-3.5" />
+            ) : (
+              <Archive className="h-3.5 w-3.5" />
+            )}
+          </button>
           {canDelete ? (
             <button
               type="button"
@@ -237,6 +275,8 @@ const ChatSidebar = memo(
     searchResults,
   }) => {
     const [query, setQuery] = useState("");
+    const [activeFilter, setActiveFilter] = useState("all");
+    const [isViewingArchived, setIsViewingArchived] = useState(false);
     const [isCreatingGroup, setIsCreatingGroup] = useState(false);
     const [groupName, setGroupName] = useState("");
     const [selectedMembers, setSelectedMembers] = useState([]);
@@ -278,20 +318,62 @@ const ChatSidebar = memo(
       }
     };
 
-    const pinnedConversations = useMemo(
-      () =>
-        conversations.filter(
-          (conversation) => conversation.isPinned && !conversation.isArchived
-        ),
+    // Archived conversations
+    const archivedConversations = useMemo(
+      () => conversations.filter((conversation) => Boolean(conversation.isArchived)),
       [conversations]
     );
 
-    const unpinnedConversations = useMemo(
+    const archivedUnreadCount = useMemo(
       () =>
-        conversations.filter(
-          (conversation) => !conversation.isPinned || conversation.isArchived
+        archivedConversations.reduce(
+          (sum, c) => sum + Number(c.unreadCount || 0),
+          0
         ),
+      [archivedConversations]
+    );
+
+    // Active (non-archived) conversations
+    const activeConversations = useMemo(
+      () => conversations.filter((conversation) => !conversation.isArchived),
       [conversations]
+    );
+
+    // Unread conversations for filter pill
+    const unreadConversations = useMemo(
+      () => activeConversations.filter((c) => Number(c.unreadCount || 0) > 0),
+      [activeConversations]
+    );
+    const totalUnreadChats = unreadConversations.length;
+
+    // Filtered active conversations based on activeFilter
+    const filteredActiveConversations = useMemo(() => {
+      if (activeFilter === "unread") {
+        return unreadConversations;
+      }
+      if (activeFilter === "meetings") {
+        return activeConversations.filter(
+          (c) => c.hasMeetings || c.channelType === "project" || c.type === "group"
+        );
+      }
+      if (activeFilter === "channels") {
+        return activeConversations.filter(
+          (c) => ["project", "team"].includes(c.channelType) || c.type !== "direct"
+        );
+      }
+      return activeConversations;
+    }, [activeConversations, activeFilter, unreadConversations]);
+
+    // Favourites (Pinned)
+    const pinnedConversations = useMemo(
+      () => filteredActiveConversations.filter((conversation) => Boolean(conversation.isPinned)),
+      [filteredActiveConversations]
+    );
+
+    // Unpinned
+    const unpinnedConversations = useMemo(
+      () => filteredActiveConversations.filter((conversation) => !conversation.isPinned),
+      [filteredActiveConversations]
     );
 
     const groupedConversations = useMemo(
@@ -392,6 +474,75 @@ const ChatSidebar = memo(
               placeholder={isCreatingGroup ? "Add teammates" : "Search teammates"}
             />
           </div>
+
+          {/* Teams Filter Pills Row */}
+          {!isViewingArchived ? (
+            <div className="flex items-center gap-1.5 overflow-x-auto pt-3 pb-0.5 no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setActiveFilter("all")}
+                className={cn(
+                  "shrink-0 rounded-full px-3 py-1 text-xs font-bold transition-all",
+                  activeFilter === "all"
+                    ? "bg-slate-900 text-white shadow-xs dark:bg-slate-100 dark:text-slate-900"
+                    : "border border-slate-200/90 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800"
+                )}
+              >
+                All
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveFilter("unread")}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all",
+                  activeFilter === "unread"
+                    ? "bg-slate-900 text-white shadow-xs dark:bg-slate-100 dark:text-slate-900"
+                    : "border border-slate-200/90 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800"
+                )}
+              >
+                <span>Unread</span>
+                {totalUnreadChats > 0 ? (
+                  <span
+                    className={cn(
+                      "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-black",
+                      activeFilter === "unread"
+                        ? "bg-white text-slate-900 dark:bg-slate-900 dark:text-white"
+                        : "bg-blue-600 text-white"
+                    )}
+                  >
+                    {totalUnreadChats}
+                  </span>
+                ) : null}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveFilter("meetings")}
+                className={cn(
+                  "shrink-0 rounded-full px-3 py-1 text-xs font-bold transition-all",
+                  activeFilter === "meetings"
+                    ? "bg-slate-900 text-white shadow-xs dark:bg-slate-100 dark:text-slate-900"
+                    : "border border-slate-200/90 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800"
+                )}
+              >
+                Meeting chats
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveFilter("channels")}
+                className={cn(
+                  "shrink-0 rounded-full px-3 py-1 text-xs font-bold transition-all",
+                  activeFilter === "channels"
+                    ? "bg-slate-900 text-white shadow-xs dark:bg-slate-100 dark:text-slate-900"
+                    : "border border-slate-200/90 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400 dark:hover:bg-slate-800"
+                )}
+              >
+                Channels
+              </button>
+            </div>
+          ) : null}
           <AnimatePresence>
             {query.trim().length >= 2 && searchResults.length ? (
               <motion.div
@@ -445,76 +596,160 @@ const ChatSidebar = memo(
           </AnimatePresence>
         </div>
 
-        <div className="dashboard-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
-          {groupedConversations.pinned.length ? (
-            <Section title="Pinned" items={groupedConversations.pinned}>
-              {groupedConversations.pinned.map((conversation) => (
-                <ConversationButton
-                  key={getId(conversation)}
-                  conversation={conversation}
-                  currentUserId={currentUserId}
-                  isActive={activeConversationId === getId(conversation)}
-                  onlineUsers={onlineUsers}
-                  onDelete={onDelete}
-                  onSelect={onSelect}
-                />
-              ))}
-            </Section>
-          ) : null}
+        <div className="dashboard-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {isViewingArchived ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <button
+                  type="button"
+                  onClick={() => setIsViewingArchived(false)}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Back to chats</span>
+                </button>
+                <span className="text-xs font-bold text-slate-400">
+                  {archivedConversations.length} archived
+                </span>
+              </div>
 
-          <Section title="Direct Messages" items={groupedConversations.direct}>
-            {groupedConversations.direct.map((conversation) => (
-              <ConversationButton
-                key={getId(conversation)}
-                conversation={conversation}
-                currentUserId={currentUserId}
-                isActive={activeConversationId === getId(conversation)}
-                onlineUsers={onlineUsers}
-                onDelete={onDelete}
-                onSelect={onSelect}
-              />
-            ))}
-          </Section>
-
-          <Section title="Project Teams" items={groupedConversations.projects}>
-            {groupedConversations.projects.map((conversation) => (
-              <ConversationButton
-                key={getId(conversation)}
-                conversation={conversation}
-                currentUserId={currentUserId}
-                isActive={activeConversationId === getId(conversation)}
-                onlineUsers={onlineUsers}
-                onDelete={onDelete}
-                onSelect={onSelect}
-              />
-            ))}
-          </Section>
-
-          <Section title="Group Channels" items={groupedConversations.groups}>
-            {groupedConversations.groups.map((conversation) => (
-              <ConversationButton
-                key={getId(conversation)}
-                conversation={conversation}
-                currentUserId={currentUserId}
-                isActive={activeConversationId === getId(conversation)}
-                onlineUsers={onlineUsers}
-                onDelete={onDelete}
-                onSelect={onSelect}
-              />
-            ))}
-          </Section>
-
-          {!conversations.length ? (
-            <div className="rounded-[24px] border border-white/70 bg-white/58 px-4 py-8 text-center">
-              <MessageCircle className="mx-auto h-8 w-8 text-slate-700" />
-              <p className="mt-3 text-sm font-bold text-slate-800">
-                No conversations yet
-              </p>
-              <p className="mt-1 text-xs font-medium text-slate-500">
-                Search for a teammate to start a direct chat.
-              </p>
+              <div className="space-y-2">
+                {archivedConversations.map((conversation) => (
+                  <ConversationButton
+                    key={getId(conversation)}
+                    conversation={conversation}
+                    currentUserId={currentUserId}
+                    isActive={activeConversationId === getId(conversation)}
+                    onlineUsers={onlineUsers}
+                    onDelete={onDelete}
+                    onSelect={onSelect}
+                  />
+                ))}
+                {!archivedConversations.length ? (
+                  <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800">
+                    No archived chats
+                  </div>
+                ) : null}
+              </div>
             </div>
-          ) : null}
+          ) : (
+            <>
+              {/* WhatsApp-Style Top Archived Row */}
+              {archivedConversations.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setIsViewingArchived(true)}
+                  className="group flex w-full items-center justify-between rounded-2xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-left transition hover:border-slate-300 hover:bg-slate-100/90 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-800"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-200/80 text-slate-700 transition group-hover:bg-blue-100 group-hover:text-blue-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-blue-950 dark:group-hover:text-blue-400">
+                      <Archive className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        Archived
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {archivedConversations.length} {archivedConversations.length === 1 ? "chat" : "chats"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {archivedUnreadCount > 0 ? (
+                      <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-600 px-1.5 text-[11px] font-bold text-white">
+                        {archivedUnreadCount}
+                      </span>
+                    ) : null}
+                    <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
+                  </div>
+                </button>
+              ) : null}
+
+              {/* Teams Favourites Section (Pinned) */}
+              {groupedConversations.pinned.length ? (
+                <Section title="Favourites" items={groupedConversations.pinned}>
+                  {groupedConversations.pinned.map((conversation) => (
+                    <ConversationButton
+                      key={getId(conversation)}
+                      conversation={conversation}
+                      currentUserId={currentUserId}
+                      isActive={activeConversationId === getId(conversation)}
+                      onlineUsers={onlineUsers}
+                      onDelete={onDelete}
+                      onSelect={onSelect}
+                    />
+                  ))}
+                </Section>
+              ) : null}
+
+              {/* Direct Messages */}
+              {groupedConversations.direct.length ? (
+                <Section title="Direct Messages" items={groupedConversations.direct}>
+                  {groupedConversations.direct.map((conversation) => (
+                    <ConversationButton
+                      key={getId(conversation)}
+                      conversation={conversation}
+                      currentUserId={currentUserId}
+                      isActive={activeConversationId === getId(conversation)}
+                      onlineUsers={onlineUsers}
+                      onDelete={onDelete}
+                      onSelect={onSelect}
+                    />
+                  ))}
+                </Section>
+              ) : null}
+
+              {/* Project Teams */}
+              {groupedConversations.projects.length ? (
+                <Section title="Project Teams" items={groupedConversations.projects}>
+                  {groupedConversations.projects.map((conversation) => (
+                    <ConversationButton
+                      key={getId(conversation)}
+                      conversation={conversation}
+                      currentUserId={currentUserId}
+                      isActive={activeConversationId === getId(conversation)}
+                      onlineUsers={onlineUsers}
+                      onDelete={onDelete}
+                      onSelect={onSelect}
+                    />
+                  ))}
+                </Section>
+              ) : null}
+
+              {/* Group Channels */}
+              {groupedConversations.groups.length ? (
+                <Section title="Group Channels" items={groupedConversations.groups}>
+                  {groupedConversations.groups.map((conversation) => (
+                    <ConversationButton
+                      key={getId(conversation)}
+                      conversation={conversation}
+                      currentUserId={currentUserId}
+                      isActive={activeConversationId === getId(conversation)}
+                      onlineUsers={onlineUsers}
+                      onDelete={onDelete}
+                      onSelect={onSelect}
+                    />
+                  ))}
+                </Section>
+              ) : null}
+
+              {!activeConversations.length ? (
+                <div className="rounded-[24px] border border-white/70 bg-white/58 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-900/50">
+                  <MessageCircle className="mx-auto h-8 w-8 text-slate-700 dark:text-slate-400" />
+                  <p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-200">
+                    No conversations yet
+                  </p>
+                  <p className="mt-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Search for a teammate to start a direct chat.
+                  </p>
+                </div>
+              ) : !filteredActiveConversations.length ? (
+                <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  No {activeFilter} conversations found
+                </div>
+              ) : null}
+            </>
+          )}
         </div>
       </aside>
     );
