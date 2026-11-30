@@ -549,6 +549,11 @@ const MessageBubble = memo(
     const isDeleted = Boolean(message?.deleted);
     const isEdited = Boolean(message?.edited);
     const isImportant = message?.metadata?.priority === "important";
+    const legacyForwardedMatch = String(message?.message || "").match(/^\[Forwarded(?: attachment)?\]\s*/i);
+    const isForwarded = Boolean(message?.metadata?.forwarded || legacyForwardedMatch);
+    const displayMessage = legacyForwardedMatch
+      ? String(message.message).slice(legacyForwardedMatch[0].length)
+      : message?.message;
     const replyTo = message?.metadata?.replyTo;
 
     const updatePickerPosition = useCallback(() => {
@@ -755,9 +760,20 @@ const MessageBubble = memo(
                 </div>
               ) : (
                 <>
-                  {message?.message ? (
+                  {isForwarded ? (
+                    <div
+                      className={cn(
+                        "mb-1 flex items-center gap-1 text-[11px] font-medium italic",
+                        isOwn ? "text-white/75" : "text-slate-500 dark:text-slate-400"
+                      )}
+                    >
+                      <Forward className="h-3 w-3" />
+                      <span>Forwarded</span>
+                    </div>
+                  ) : null}
+                  {displayMessage ? (
                     <FormattedMessageText
-                      text={message.message}
+                      text={displayMessage}
                       searchQuery={searchQuery}
                       isOwn={isOwn}
                     />
@@ -797,6 +813,7 @@ const MessageBubble = memo(
                     isOwn ? "right-0" : "left-0"
                   )}
                 >
+                  <span aria-hidden="true" className="absolute left-0 top-full h-2 w-full" />
                   {/* Quick Reaction Emojis - customized by user */}
                   {quickReactions.map((emoji) => {
                     const displayEmoji = applySkinTone(emoji, skinTone);
