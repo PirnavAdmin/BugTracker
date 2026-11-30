@@ -1,6 +1,5 @@
 import {
   CalendarDays,
-  FolderKanban,
   MessageCircle,
   Star,
 } from "lucide-react";
@@ -10,7 +9,6 @@ import { cn } from "@/lib/utils";
 const MODULES = [
   { id: "chats", label: "Chats", icon: MessageCircle },
   { id: "meetings", label: "Meetings", icon: CalendarDays },
-  { id: "files", label: "Shared Files", icon: FolderKanban },
   { id: "starred", label: "Starred", icon: Star },
 ];
 

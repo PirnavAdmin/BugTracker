@@ -557,7 +557,7 @@ const MessageInput = memo(
         ) : null}
 
         {/* Main Composer Box */}
-        <div className="relative flex min-h-[52px] items-center gap-1.5 rounded-[22px] border border-slate-200/90 bg-white p-1.5 shadow-xs focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500/20 dark:border-slate-800 dark:bg-slate-950 sm:gap-2 sm:p-2">
+        <div className="relative flex min-h-[52px] items-center gap-1.5 rounded-[22px] border border-slate-200/90 bg-white p-1.5 shadow-xs dark:border-slate-800 dark:bg-slate-950 sm:gap-2 sm:p-2">
           {/* Hidden File Input */}
           <input
             ref={fileInputRef}

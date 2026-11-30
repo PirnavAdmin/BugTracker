@@ -918,25 +918,27 @@ const MessageBubble = memo(
                           isOwn ? "right-0" : "left-0"
                         )}
                       >
-                        {/* 1. Reply (Q) */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onReply?.({
-                              _id: messageId,
-                              senderName: sender?.name || (isOwn ? "You" : "Teammate"),
-                              text: message?.message || "Attachment",
-                            });
-                            setShowMoreActions(false);
-                          }}
-                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <Reply className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-                            <span>Reply</span>
-                          </div>
-                          <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">Q</span>
-                        </button>
+                        {/* 1. Reply (Q) - outgoing messages only (incoming already has quick Reply in bar) */}
+                        {isOwn ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onReply?.({
+                                _id: messageId,
+                                senderName: sender?.name || "You",
+                                text: message?.message || "Attachment",
+                              });
+                              setShowMoreActions(false);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Reply className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                              <span>Reply</span>
+                            </div>
+                            <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">Q</span>
+                          </button>
+                        ) : null}
 
                         {/* 2. Forward (F) */}
                         <button
