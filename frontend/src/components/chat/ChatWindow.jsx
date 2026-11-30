@@ -424,7 +424,7 @@ const ChatWindow = memo(
           role="tabpanel"
           aria-labelledby={`conversation-tab-${activeTab}`}
           className={cn(
-            "dashboard-scrollbar min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5",
+            "dashboard-scrollbar min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-6 sm:py-5",
             activeTab === "chat"
               ? "bg-[#e5ddd5]/60 dark:bg-[#0b101b]"
               : "bg-slate-50 dark:bg-slate-950"

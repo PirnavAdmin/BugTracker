@@ -96,8 +96,8 @@ const IssuesToolbar = ({
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(180px,1fr)_minmax(260px,1.2fr)_minmax(240px,1.45fr)_120px]">
-          <label className="space-y-2">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-12 2xl:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(300px,1.5fr)_minmax(220px,1.4fr)_auto]">
+          <label className="space-y-2 lg:col-span-4 2xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Project
             </span>
@@ -115,7 +115,7 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2">
+          <label className="space-y-2 lg:col-span-4 2xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Team
             </span>
@@ -134,7 +134,7 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2">
+          <label className="space-y-2 lg:col-span-4 2xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Assignee
             </span>
@@ -153,20 +153,20 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2">
+          <label className="space-y-2 md:col-span-2 lg:col-span-5 2xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Created Date
             </span>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Input
-                className="px-3"
+                className="min-w-0 px-2.5 text-[13px]"
                 type="date"
                 aria-label="Created from"
                 value={filters.dateFrom}
                 onChange={(event) => onDateFromChange(event.target.value)}
               />
               <Input
-                className="px-3"
+                className="min-w-0 px-2.5 text-[13px]"
                 type="date"
                 aria-label="Created to"
                 value={filters.dateTo}
@@ -175,7 +175,7 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <label className="space-y-2">
+          <label className="space-y-2 lg:col-span-5 2xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Filter Tasks
             </span>
@@ -190,18 +190,18 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <div className="space-y-2">
+          <div className="space-y-2 lg:col-span-2 2xl:col-span-1">
             <span className="block text-xs uppercase tracking-[0.22em] text-transparent">
               Reset
             </span>
             <Button
-              className="h-11 w-full rounded-2xl"
+              className="h-11 w-full rounded-2xl px-4 whitespace-nowrap"
               type="button"
               variant="outline"
               disabled={isResetDisabled}
               onClick={onResetFilters}
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw className="h-4 w-4 shrink-0" />
               Reset
             </Button>
           </div>

@@ -257,6 +257,7 @@ export default function CustomiseReactionsModal({
 
   return createPortal(
     <div
+      data-teams-reaction-portal="true"
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 animate-in fade-in-0 duration-200"
       onClick={() => onClose?.()}
     >
