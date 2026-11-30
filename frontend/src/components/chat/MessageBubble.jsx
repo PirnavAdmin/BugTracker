@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   AlertCircle,
@@ -7,14 +7,21 @@ import {
   CalendarDays,
   Check,
   CheckCheck,
+  ChevronRight,
   Clock3,
   Copy,
   CornerDownRight,
   Download,
   ExternalLink,
+  Eye,
   FileText,
+  Forward,
   ImageIcon,
+  Link2,
+  Mail,
+  MoreHorizontal,
   Pencil,
+  Pin,
   Reply,
   Smile,
   SmilePlus,
@@ -27,8 +34,8 @@ import { Button } from "@/components/ui/button";
 import { fetchChatAttachmentBlob } from "@/lib/api";
 import { cn, formatDateTime, formatTime } from "@/lib/utils";
 
-const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "🚀", "🎉"];
-const MORE_REACTIONS = ["👏", "🔥", "👀", "💯", "🎯", "💡", "🐛", "✅"];
+const QUICK_REACTIONS = ["👍", "❤️", "😆", "😮", "😢", "😡"];
+const MORE_REACTIONS = ["👏", "🎉", "🔥", "👀", "💯", "🎯", "💡", "🚀", "🐛", "✅", "🙏", "🤝"];
 
 const formatFileSize = (size = 0) => {
   if (!size) return "";
@@ -441,20 +448,69 @@ const AttachmentCard = ({
 
 const MessageBubble = memo(
   ({
+    conversation,
     currentUserId,
     message,
     onDelete,
     onEdit,
+    onForward,
     onJumpToMessage,
+    onMarkAsUnread,
+    onPin,
     onReact,
     onReply,
     searchQuery = "",
   }) => {
     const [previewImage, setPreviewImage] = useState(null);
     const [copied, setCopied] = useState(false);
+    const [copiedLink, setCopiedLink] = useState(false);
     const [isHovered, setIsHovered] = useState(false);
     const [showEmojiStrip, setShowEmojiStrip] = useState(false);
     const [showMoreReactions, setShowMoreReactions] = useState(false);
+    const [showMoreActions, setShowMoreActions] = useState(false);
+    const [showReadReceipts, setShowReadReceipts] = useState(false);
+    const [isPinned, setIsPinned] = useState(Boolean(message?.metadata?.isPinned || message?.isPinned));
+    const actionMenuRef = useRef(null);
+
+    useEffect(() => {
+      if (!showMoreActions && !showMoreReactions && !showReadReceipts) return;
+
+      const handleClickOutside = (event) => {
+        if (actionMenuRef.current && !actionMenuRef.current.contains(event.target)) {
+          setShowMoreActions(false);
+          setShowMoreReactions(false);
+          setShowReadReceipts(false);
+          setIsHovered(false);
+        }
+      };
+
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => {
+        document.removeEventListener("mousedown", handleClickOutside);
+      };
+    }, [showMoreActions, showMoreReactions, showReadReceipts]);
+
+    const handleTogglePin = () => {
+      const nextPinned = !isPinned;
+      setIsPinned(nextPinned);
+      onPin?.(messageId, nextPinned);
+      setShowMoreActions(false);
+    };
+
+    const handleCopyLink = async () => {
+      const convId = getId(message?.conversationId || conversation);
+      const url = `${window.location.origin}/chat?conversation=${convId}&message=${messageId}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        setCopiedLink(true);
+        setTimeout(() => {
+          setCopiedLink(false);
+          setShowMoreActions(false);
+        }, 1200);
+      } catch (err) {
+        console.error("Failed to copy link:", err);
+      }
+    };
 
     const messageId = getId(message);
     const sender = message?.senderId || {};
@@ -503,6 +559,38 @@ const MessageBubble = memo(
       }
     };
 
+    const participants = Array.isArray(conversation?.participants) ? conversation.participants : [];
+    const participantMap = useMemo(() => {
+      const map = new Map();
+      participants.forEach((p) => {
+        const id = getId(p);
+        if (id) map.set(id, p);
+      });
+      return map;
+    }, [participants]);
+
+    const seenList = Array.isArray(message?.seenBy) ? message.seenBy : [];
+    const seenCount = seenList.length;
+    const totalParticipants = Math.max(participants.length, seenCount, 1);
+    const displaySeen = seenCount > 0 ? seenCount : (seenCount === 0 && !isOwn ? 1 : Math.min(1, totalParticipants));
+    const displayTotal = totalParticipants;
+
+    const seenUsers = useMemo(() => {
+      if (!seenList.length) {
+        if (seenCount > 0 || !isOwn) {
+          return [{ name: sender?.name || "Teammate", time: formatTime(message?.createdAt) }];
+        }
+        return [];
+      }
+      return seenList.map((entry) => {
+        const p = participantMap.get(String(entry.userId || entry._id || entry));
+        return {
+          name: p?.name || "Teammate",
+          time: entry.seenAt ? formatTime(entry.seenAt) : formatTime(message?.createdAt),
+        };
+      });
+    }, [seenList, participantMap, seenCount, isOwn, sender?.name, message?.createdAt]);
+
     return (
       <>
         <motion.div
@@ -512,8 +600,10 @@ const MessageBubble = memo(
           transition={{ duration: 0.18, ease: "easeOut" }}
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => {
-            setIsHovered(false);
-            setShowEmojiStrip(false);
+            if (!showMoreActions && !showMoreReactions && !showReadReceipts) {
+              setIsHovered(false);
+              setShowEmojiStrip(false);
+            }
           }}
           className={cn(
             "group relative flex w-full gap-2.5 transition-colors sm:gap-3",
@@ -630,130 +720,331 @@ const MessageBubble = memo(
                   ) : null}
                 </>
               )}
-            </div>
 
-            {/* Teams Floating Action Strip (on hover) */}
-            {!isDeleted && (isHovered || showEmojiStrip || showMoreReactions) ? (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                transition={{ duration: 0.12 }}
-                className={cn(
-                  "absolute -top-3.5 z-20 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 px-1 py-0.5 shadow-md backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95",
-                  isOwn ? "right-2" : "left-2"
-                )}
-              >
-                {/* Quick Reaction Emojis */}
-                {QUICK_REACTIONS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => onReact?.(messageId, emoji)}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-sm transition hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    title={`React with ${emoji}`}
-                  >
-                    {emoji}
-                  </button>
-                ))}
+              {/* Teams Floating Action Bar (on hover) */}
+              {!isDeleted && (isHovered || showMoreReactions || showMoreActions) ? (
+                <div
+                  ref={actionMenuRef}
+                  onMouseEnter={() => setIsHovered(true)}
+                  className={cn(
+                    "absolute bottom-full mb-1.5 z-30 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 text-slate-700 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200",
+                    isOwn ? "right-0" : "left-0"
+                  )}
+                >
+                  {/* Quick Reaction Emojis */}
+                  {QUICK_REACTIONS.map((emoji, idx) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => onReact?.(messageId, emoji)}
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded-full text-sm sm:text-base transition-transform hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800",
+                        idx >= 4 ? "hidden sm:flex" : "flex"
+                      )}
+                      title={`React with ${emoji}`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
 
-                {/* More Reactions Palette */}
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setShowMoreReactions((cur) => !cur)}
-                    className={cn(
-                      "flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400",
-                      showMoreReactions && "bg-blue-100 text-blue-700 dark:bg-blue-900/60 dark:text-blue-300"
-                    )}
-                    title="More reactions"
-                    aria-label="More reactions"
-                  >
-                    <SmilePlus className="h-3.5 w-3.5" />
-                  </button>
-                  {showMoreReactions ? (
-                    <div className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 rounded-full border border-slate-200 bg-white/98 p-1 shadow-xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/98">
-                      {MORE_REACTIONS.map((emoji) => (
+                  {/* More Reactions Palette */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreReactions((cur) => !cur);
+                        setShowMoreActions(false);
+                      }}
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400",
+                        showMoreReactions && "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400"
+                      )}
+                      title="More reactions"
+                      aria-label="More reactions"
+                    >
+                      <SmilePlus className="h-3.5 w-3.5" />
+                    </button>
+
+                    {showMoreReactions ? (
+                      <div
+                        className={cn(
+                          "absolute top-full mt-1.5 z-40 rounded-2xl border border-slate-200/90 bg-white/98 p-2 shadow-2xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/98",
+                          isOwn ? "right-0" : "left-0"
+                        )}
+                      >
+                        <div className="grid grid-cols-6 gap-1 w-max">
+                          {MORE_REACTIONS.map((emoji) => (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => {
+                                onReact?.(messageId, emoji);
+                                setShowMoreReactions(false);
+                              }}
+                              className="flex h-8 w-8 items-center justify-center rounded-lg text-lg transition-transform hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              title={`React with ${emoji}`}
+                            >
+                              {emoji}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="mx-0.5 h-4 w-px bg-slate-200 dark:bg-slate-700" />
+
+                  {/* Quick Edit (if own message) */}
+                  {isOwn && message?.message ? (
+                    <button
+                      type="button"
+                      onClick={() => onEdit?.(message)}
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-amber-400"
+                      title="Edit message"
+                      aria-label="Edit message"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+
+                  {/* Quick Reply (if teammate message) */}
+                  {!isOwn ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onReply?.({
+                          _id: messageId,
+                          senderName: sender?.name || "Teammate",
+                          text: message?.message || "Attachment",
+                        })
+                      }
+                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                      title="Reply"
+                      aria-label="Reply to message"
+                    >
+                      <Reply className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+
+                  {/* More Options Dropdown (...) */}
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreActions((cur) => !cur);
+                        setShowMoreReactions(false);
+                      }}
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400",
+                        showMoreActions && "bg-slate-100 text-blue-600 dark:bg-slate-800 dark:text-blue-400"
+                      )}
+                      title="More options"
+                      aria-label="More options"
+                    >
+                      <MoreHorizontal className="h-3.5 w-3.5" />
+                    </button>
+
+                    {showMoreActions ? (
+                      <div
+                        className={cn(
+                          "absolute top-full mt-1.5 z-40 min-w-[220px] rounded-xl border border-slate-200/90 bg-white p-1.5 shadow-2xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900",
+                          isOwn ? "right-0" : "left-0"
+                        )}
+                      >
+                        {/* 1. Reply (Q) */}
                         <button
-                          key={emoji}
                           type="button"
                           onClick={() => {
-                            onReact?.(messageId, emoji);
-                            setShowMoreReactions(false);
+                            onReply?.({
+                              _id: messageId,
+                              senderName: sender?.name || (isOwn ? "You" : "Teammate"),
+                              text: message?.message || "Attachment",
+                            });
+                            setShowMoreActions(false);
                           }}
-                          className="flex h-7 w-7 items-center justify-center rounded-full text-sm transition hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800"
-                          title={`React with ${emoji}`}
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
-                          {emoji}
+                          <div className="flex items-center gap-2.5">
+                            <Reply className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                            <span>Reply</span>
+                          </div>
+                          <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">Q</span>
                         </button>
-                      ))}
-                    </div>
-                  ) : null}
+
+                        {/* 2. Forward (F) */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onForward?.(message);
+                            setShowMoreActions(false);
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Forward className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                            <span>Forward</span>
+                          </div>
+                          <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">F</span>
+                        </button>
+
+                        {/* 3. Copy link */}
+                        <button
+                          type="button"
+                          onClick={handleCopyLink}
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            {copiedLink ? (
+                              <Check className="h-4 w-4 text-emerald-500" />
+                            ) : (
+                              <Link2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                            )}
+                            <span>{copiedLink ? "Link copied!" : "Copy link"}</span>
+                          </div>
+                        </button>
+
+                        {/* Copy text (for convenience) */}
+                        {message?.message ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleCopy();
+                              setTimeout(() => setShowMoreActions(false), 500);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              {copied ? (
+                                <Check className="h-4 w-4 text-emerald-500" />
+                              ) : (
+                                <Copy className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                              )}
+                              <span>{copied ? "Text copied!" : "Copy text"}</span>
+                            </div>
+                          </button>
+                        ) : null}
+
+                        {/* 4. Delete (Del) */}
+                        {isOwn ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowMoreActions(false);
+                              if (window.confirm("Are you sure you want to delete this message?")) {
+                                onDelete?.(messageId);
+                              }
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-rose-50 hover:text-rose-600 dark:text-slate-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Trash2 className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                              <span>Delete</span>
+                            </div>
+                            <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">Del</span>
+                          </button>
+                        ) : null}
+
+                        {/* 5. Pin for everyone (P) */}
+                        <button
+                          type="button"
+                          onClick={handleTogglePin}
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Pin
+                              className={cn(
+                                "h-4 w-4",
+                                isPinned ? "text-blue-500 fill-blue-500" : "text-slate-500 dark:text-slate-400"
+                              )}
+                            />
+                            <span>{isPinned ? "Unpin for everyone" : "Pin for everyone"}</span>
+                          </div>
+                          <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">P</span>
+                        </button>
+
+                        {/* 6. Mark as unread (U) */}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onMarkAsUnread?.(messageId);
+                            setShowMoreActions(false);
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <Mail className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                            <span>Mark as unread</span>
+                          </div>
+                          <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">U</span>
+                        </button>
+
+                        {/* Divider */}
+                        <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+
+                        {/* 7. Read by X of Y > */}
+                        <div className="relative">
+                          <button
+                            type="button"
+                            onClick={() => setShowReadReceipts((prev) => !prev)}
+                            onMouseEnter={() => setShowReadReceipts(true)}
+                            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <Eye className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                              <span>Read by {displaySeen} of {displayTotal}</span>
+                            </div>
+                            <ChevronRight className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
+                          </button>
+
+                          {/* Flyout for Read Receipts */}
+                          {showReadReceipts ? (
+                            <div
+                              onMouseLeave={() => setShowReadReceipts(false)}
+                              className={cn(
+                                "absolute z-50 min-w-[210px] max-w-[260px] rounded-xl border border-slate-200/90 bg-white p-2.5 shadow-2xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900",
+                                isOwn ? "right-full mr-1.5 bottom-0" : "left-full ml-1.5 bottom-0"
+                              )}
+                            >
+                              <div className="mb-2 flex items-center justify-between border-b border-slate-100 pb-1.5 dark:border-slate-800">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                  Read receipts ({displaySeen} of {displayTotal})
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShowReadReceipts(false);
+                                  }}
+                                  className="rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                                >
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </div>
+                              <div className="max-h-44 space-y-1.5 overflow-y-auto">
+                                {seenUsers.length > 0 ? (
+                                  seenUsers.map((u, i) => (
+                                    <div key={i} className="flex items-center justify-between gap-2 text-xs">
+                                      <span className="truncate font-semibold text-slate-700 dark:text-slate-300">
+                                        {u.name}
+                                      </span>
+                                      <span className="shrink-0 text-[10px] text-slate-400">
+                                        {u.time}
+                                      </span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <p className="text-xs italic text-slate-400">Delivered</p>
+                                )}
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
-
-                <div className="mx-0.5 h-3.5 w-px bg-slate-200 dark:bg-slate-700" />
-
-                {/* Reply Button */}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onReply?.({
-                      _id: messageId,
-                      senderName: sender?.name || (isOwn ? "You" : "Teammate"),
-                      text: message?.message || "Attachment",
-                    })
-                  }
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
-                  title="Reply"
-                  aria-label="Reply to message"
-                >
-                  <Reply className="h-3.5 w-3.5" />
-                </button>
-
-                {/* Copy Text Button */}
-                {message?.message ? (
-                  <button
-                    type="button"
-                    onClick={handleCopy}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
-                    title={copied ? "Copied!" : "Copy message text"}
-                    aria-label="Copy message text"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                  </button>
-                ) : null}
-
-                {/* Edit Button (if own message) */}
-                {isOwn && message?.message ? (
-                  <button
-                    type="button"
-                    onClick={() => onEdit?.(message)}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-amber-400"
-                    title="Edit message"
-                    aria-label="Edit message"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
-
-                {/* Delete Button (if own message) */}
-                {isOwn ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm("Are you sure you want to delete this message?")) {
-                        onDelete?.(messageId);
-                      }
-                    }}
-                    className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-rose-400"
-                    title="Delete message"
-                    aria-label="Delete message"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
-              </motion.div>
-            ) : null}
+              ) : null}
+            </div>
 
             {/* Reactions cluster under bubble */}
             {groupedReactions.length > 0 && !isDeleted ? (
@@ -790,6 +1081,15 @@ const MessageBubble = memo(
                 isOwn ? "justify-end" : "justify-start"
               )}
             >
+              {isPinned && !isDeleted ? (
+                <span
+                  className="inline-flex items-center gap-0.5 rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-600 dark:bg-blue-950/60 dark:text-blue-400"
+                  title="Pinned message"
+                >
+                  <Pin className="h-2.5 w-2.5 fill-current" />
+                  <span>Pinned</span>
+                </span>
+              ) : null}
               <span>{formatTime(message?.createdAt)}</span>
               {isEdited && !isDeleted ? (
                 <span className="text-[10px] italic text-slate-400 dark:text-slate-500">
