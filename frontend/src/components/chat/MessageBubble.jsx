@@ -604,6 +604,8 @@ const MessageBubble = memo(
       return map;
     }, [participants]);
 
+    const seenList = Array.isArray(message?.seenBy) ? message.seenBy : [];
+    const seenCount = seenList.length;
     const totalParticipants = Math.max(participants.length, seenCount, 1);
     const displaySeen = seenCount > 0 ? seenCount : (seenCount === 0 && !isOwn ? 1 : Math.min(1, totalParticipants));
     const displayTotal = totalParticipants;
