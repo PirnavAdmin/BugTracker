@@ -256,7 +256,7 @@ const ChatWindow = memo(
 
         <div
           ref={scrollRef}
-          className="dashboard-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#e5ddd5]/60 dark:bg-[#0b101b] px-3 py-4 sm:px-6 sm:py-5"
+          className="dashboard-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[#e5ddd5]/60 dark:bg-[#0b101b] px-3 py-4 sm:px-6 sm:py-5"
         >
           {hasMore ? (
             <div className="mb-4 flex justify-center">

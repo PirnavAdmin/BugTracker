@@ -33,9 +33,14 @@ import UserAvatar from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { fetchChatAttachmentBlob } from "@/lib/api";
 import { cn, formatDateTime, formatTime } from "@/lib/utils";
+import TeamsReactionPicker, { TeamsMoreReactionsIcon } from "./TeamsReactionPicker";
+import {
+  getStoredCustomReactions,
+  applySkinTone,
+  getStoredSkinTone,
+} from "./CustomiseReactionsModal";
 
-const QUICK_REACTIONS = ["👍", "❤️", "😆", "😮", "😢", "😡"];
-const MORE_REACTIONS = ["👏", "🎉", "🔥", "👀", "💯", "🎯", "💡", "🚀", "🐛", "✅", "🙏", "🤝"];
+const QUICK_REACTIONS = ["👍", "❤️", "😆", "😮"];
 
 const formatFileSize = (size = 0) => {
   if (!size) return "";
@@ -470,7 +475,38 @@ const MessageBubble = memo(
     const [showMoreActions, setShowMoreActions] = useState(false);
     const [showReadReceipts, setShowReadReceipts] = useState(false);
     const [isPinned, setIsPinned] = useState(Boolean(message?.metadata?.isPinned || message?.isPinned));
+    const [pickerOpenUpward, setPickerOpenUpward] = useState(true);
+    const [quickReactions, setQuickReactions] = useState(() => getStoredCustomReactions());
+    const [skinTone, setSkinTone] = useState(() => getStoredSkinTone());
     const actionMenuRef = useRef(null);
+    const pickerPopoverRef = useRef(null);
+
+    useEffect(() => {
+      const handleReactionsUpdated = (e) => {
+        if (e?.detail?.reactions && Array.isArray(e.detail.reactions)) {
+          setQuickReactions(e.detail.reactions);
+        } else {
+          setQuickReactions(getStoredCustomReactions());
+        }
+        if (e?.detail?.skinTone) {
+          setSkinTone(e.detail.skinTone);
+        }
+      };
+      window.addEventListener("teams_reactions_updated", handleReactionsUpdated);
+      return () =>
+        window.removeEventListener("teams_reactions_updated", handleReactionsUpdated);
+    }, []);
+
+    useEffect(() => {
+      if (showMoreReactions && pickerPopoverRef.current) {
+        const rect = pickerPopoverRef.current.getBoundingClientRect();
+        if (rect.top < 70) {
+          setPickerOpenUpward(false);
+        } else {
+          setPickerOpenUpward(true);
+        }
+      }
+    }, [showMoreReactions]);
 
     useEffect(() => {
       if (!showMoreActions && !showMoreReactions && !showReadReceipts) return;
@@ -515,7 +551,6 @@ const MessageBubble = memo(
     const messageId = getId(message);
     const sender = message?.senderId || {};
     const isOwn = getId(sender) === String(currentUserId);
-    const seenCount = Array.isArray(message?.seenBy) ? message.seenBy.length : 0;
     const isDeleted = Boolean(message?.deleted);
     const isEdited = Boolean(message?.edited);
     const isImportant = message?.metadata?.priority === "important";
@@ -727,28 +762,28 @@ const MessageBubble = memo(
                   ref={actionMenuRef}
                   onMouseEnter={() => setIsHovered(true)}
                   className={cn(
-                    "absolute bottom-full mb-1.5 z-30 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 text-slate-700 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200",
+                    "absolute bottom-full mb-1.5 z-30 flex w-max max-w-none items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 px-1.5 py-1 text-slate-700 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-200",
                     isOwn ? "right-0" : "left-0"
                   )}
                 >
-                  {/* Quick Reaction Emojis */}
-                  {QUICK_REACTIONS.map((emoji, idx) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => onReact?.(messageId, emoji)}
-                      className={cn(
-                        "flex h-7 w-7 items-center justify-center rounded-full text-sm sm:text-base transition-transform hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800",
-                        idx >= 4 ? "hidden sm:flex" : "flex"
-                      )}
-                      title={`React with ${emoji}`}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
+                  {/* Quick Reaction Emojis - customized by user */}
+                  {quickReactions.map((emoji) => {
+                    const displayEmoji = applySkinTone(emoji, skinTone);
+                    return (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => onReact?.(messageId, displayEmoji)}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm sm:text-base transition-transform hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        title={`React with ${displayEmoji}`}
+                      >
+                        {displayEmoji}
+                      </button>
+                    );
+                  })}
 
                   {/* More Reactions Palette */}
-                  <div className="relative">
+                  <div className="group/more relative shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -756,50 +791,52 @@ const MessageBubble = memo(
                         setShowMoreActions(false);
                       }}
                       className={cn(
-                        "flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400",
-                        showMoreReactions && "bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400"
+                        "flex h-7 w-7 items-center justify-center rounded-full transition-transform hover:scale-110 active:scale-95",
+                        showMoreReactions && "ring-2 ring-indigo-500/50"
                       )}
                       title="More reactions"
                       aria-label="More reactions"
                     >
-                      <SmilePlus className="h-3.5 w-3.5" />
+                      <TeamsMoreReactionsIcon className="h-6 w-6" />
                     </button>
 
+                    {/* Teams Tooltip on hover (hidden when picker is open) */}
+                    {!showMoreReactions ? (
+                      <div className="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/more:flex items-center px-2 py-0.5 text-[11px] font-medium text-slate-700 bg-white dark:bg-slate-800 dark:text-slate-200 border border-slate-200/90 dark:border-slate-700 rounded-md shadow-md whitespace-nowrap z-50">
+                        More reactions
+                      </div>
+                    ) : null}
+
+                    {/* Teams Reaction Picker Box (Screenshot 3) */}
                     {showMoreReactions ? (
                       <div
+                        ref={pickerPopoverRef}
                         className={cn(
-                          "absolute top-full mt-1.5 z-40 rounded-2xl border border-slate-200/90 bg-white/98 p-2 shadow-2xl backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/98",
+                          "absolute z-50",
+                          pickerOpenUpward ? "bottom-full mb-2" : "top-full mt-2",
                           isOwn ? "right-0" : "left-0"
                         )}
                       >
-                        <div className="grid grid-cols-6 gap-1 w-max">
-                          {MORE_REACTIONS.map((emoji) => (
-                            <button
-                              key={emoji}
-                              type="button"
-                              onClick={() => {
-                                onReact?.(messageId, emoji);
-                                setShowMoreReactions(false);
-                              }}
-                              className="flex h-8 w-8 items-center justify-center rounded-lg text-lg transition-transform hover:scale-125 hover:bg-slate-100 dark:hover:bg-slate-800"
-                              title={`React with ${emoji}`}
-                            >
-                              {emoji}
-                            </button>
-                          ))}
-                        </div>
+                        <TeamsReactionPicker
+                          onSelect={(emoji) => {
+                            onReact?.(messageId, emoji);
+                            setShowMoreReactions(false);
+                          }}
+                          onClose={() => setShowMoreReactions(false)}
+                          isOwn={isOwn}
+                        />
                       </div>
                     ) : null}
                   </div>
 
-                  <div className="mx-0.5 h-4 w-px bg-slate-200 dark:bg-slate-700" />
+                  <div className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700" />
 
                   {/* Quick Edit (if own message) */}
                   {isOwn && message?.message ? (
                     <button
                       type="button"
                       onClick={() => onEdit?.(message)}
-                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-amber-400"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-amber-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-amber-400"
                       title="Edit message"
                       aria-label="Edit message"
                     >
@@ -818,7 +855,7 @@ const MessageBubble = memo(
                           text: message?.message || "Attachment",
                         })
                       }
-                      className="flex h-7 w-7 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-600 transition hover:bg-slate-100 hover:text-blue-600 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-blue-400"
                       title="Reply"
                       aria-label="Reply to message"
                     >
@@ -827,7 +864,7 @@ const MessageBubble = memo(
                   ) : null}
 
                   {/* More Options Dropdown (...) */}
-                  <div className="relative">
+                  <div className="relative shrink-0">
                     <button
                       type="button"
                       onClick={() => {
