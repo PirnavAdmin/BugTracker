@@ -289,10 +289,9 @@ const ChatWindow = memo(
         try {
           await sendMessageStore({
             conversationId: targetConvId,
-            message: forwardingMessage.message
-              ? `[Forwarded] ${forwardingMessage.message}`
-              : "[Forwarded attachment]",
+            message: forwardingMessage.message || "",
             attachments: forwardingMessage.attachments || [],
+            metadata: { forwarded: true },
           });
           setForwardingMessage(null);
           setForwardSearch("");
