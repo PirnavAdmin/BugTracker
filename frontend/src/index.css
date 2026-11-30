@@ -2151,10 +2151,18 @@ html.dark:not([data-theme="light"]) body {
     print-color-adjust: exact !important;
   }
 
-  /* Hide app navigation, headers, floating menus, and non-print interactive controls */
+  /* Hide app navigation, headers, floating menus, modals, toasts, overlays, and non-print interactive controls */
   header,
   nav.fixed,
   aside,
+  [data-radix-portal],
+  [data-radix-overlay],
+  [role="dialog"],
+  [role="alert"],
+  .fixed:not(.print-keep),
+  div[class*="backdrop-blur"],
+  div[class*="bg-black/"],
+  div[role="status"],
   .print\:hidden {
     display: none !important;
   }

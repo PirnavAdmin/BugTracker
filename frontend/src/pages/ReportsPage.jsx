@@ -5126,6 +5126,10 @@ const ShareReportModal = ({
   };
 
   const handleDownloadFile = async () => {
+    if (selectedFormat === "pdf") {
+      handlePrintPdfTemplate();
+      return;
+    }
     setIsGenerating(true);
     try {
       const { blob, filename } = await generateCurrentFile(selectedFormat);
@@ -5146,10 +5150,14 @@ const ShareReportModal = ({
       } else {
         window.print();
       }
-    }, 150);
+    }, 250);
   };
 
   const handleNativeShare = async () => {
+    if (selectedFormat === "pdf") {
+      handlePrintPdfTemplate();
+      return;
+    }
     setIsGenerating(true);
     try {
       const { blob, filename, mimeType, label } = await generateCurrentFile(selectedFormat);
@@ -5178,6 +5186,15 @@ const ShareReportModal = ({
   };
 
   const handleWhatsAppShare = async () => {
+    if (selectedFormat === "pdf") {
+      const text = encodeURIComponent(
+        `*CureCode Report - ${reportTitle}*\nFormat: PDF Executive Report\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\n📎 Attached Document: ${reportTitle}.pdf`
+      );
+      window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank", "noopener,noreferrer");
+      handlePrintPdfTemplate();
+      onToast("success", "Executive PDF template opened! Save as PDF and attach to your WhatsApp message.");
+      return;
+    }
     setIsGenerating(true);
     try {
       const { blob, filename, mimeType, label } = await generateCurrentFile(selectedFormat);
@@ -5212,6 +5229,15 @@ const ShareReportModal = ({
   };
 
   const handleTeamsShare = async () => {
+    if (selectedFormat === "pdf") {
+      const text = encodeURIComponent(
+        `CureCode Report: ${reportTitle}\nFormat: PDF Executive Report\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\nAttached Document: ${reportTitle}.pdf`
+      );
+      window.open(`https://teams.microsoft.com/share?msgText=${text}`, "_blank", "noopener,noreferrer");
+      handlePrintPdfTemplate();
+      onToast("success", "Executive PDF template opened! Save as PDF and attach to MS Teams.");
+      return;
+    }
     setIsGenerating(true);
     try {
       const { blob, filename, label } = await generateCurrentFile(selectedFormat);
@@ -5229,6 +5255,16 @@ const ShareReportModal = ({
   };
 
   const handleEmailShare = async () => {
+    if (selectedFormat === "pdf") {
+      const subject = encodeURIComponent(`CureCode Report [PDF]: ${reportTitle}`);
+      const body = encodeURIComponent(
+        `Hi team,\n\nPlease find the ${reportTitle} attached.\n\nScope: ${scopeSummary || "All"}\n${metricsSummary ? `Key Metrics: ${metricsSummary}\n` : ""}\nBest regards,\nCureCode`
+      );
+      window.location.href = `mailto:?subject=${subject}&body=${body}`;
+      handlePrintPdfTemplate();
+      onToast("success", "Executive PDF template opened! Save as PDF and attach to your email.");
+      return;
+    }
     setIsGenerating(true);
     try {
       const { blob, filename, label } = await generateCurrentFile(selectedFormat);
@@ -5387,29 +5423,16 @@ const ShareReportModal = ({
           <div className="pt-1">
             {selectedFormat === "pdf" ? (
               <div className="space-y-2">
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <Button
-                    type="button"
-                    onClick={handlePrintPdfTemplate}
-                    className="h-11 flex-1 gap-2 rounded-xl bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500"
-                  >
-                    <Printer className="h-4 w-4" />
-                    <span>Save / Print PDF (Executive Template)</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleDownloadFile}
-                    disabled={isGenerating}
-                    className="h-11 gap-1.5 rounded-xl border-slate-300 px-4 font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
-                    title="Direct download of formatted PDF document"
-                  >
-                    {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    <span>Download .PDF</span>
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  onClick={handlePrintPdfTemplate}
+                  className="h-11 w-full gap-2 rounded-xl bg-blue-600 font-semibold text-white shadow-sm hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500"
+                >
+                  <Printer className="h-4 w-4" />
+                  <span>Download / Print PDF (Executive Template)</span>
+                </Button>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  "Save / Print PDF" renders the full visual dashboard report template (select "Save as PDF" to save), identical to the Export button.
+                  Opens the full visual report template (select "Save as PDF" in destination to save), identical to the Export button.
                 </p>
               </div>
             ) : (
@@ -5972,6 +5995,30 @@ const JiraReportsDashboard = () => {
             row.productionEscapes ?? 0,
             formatMaybeDuration(row.averageBugResolutionTime),
             row.activeWork ?? 0,
+          ]),
+        ];
+      }
+      if (developerPerformance.length > 0) {
+        return [
+          [
+            "Developer",
+            "Tasks Completed",
+            "Total Tasks",
+            "Task Completion (%)",
+            "Bugs Resolved",
+            "Total Bugs",
+            "Bug Fix Rate (%)",
+            "Performance Score",
+          ],
+          ...developerPerformance.map((dev) => [
+            dev.name,
+            dev.taskMetrics?.completed ?? 0,
+            dev.taskMetrics?.total ?? 0,
+            `${Math.round(dev.taskMetrics?.completionRate ?? 0)}%`,
+            dev.bugMetrics?.resolved ?? 0,
+            dev.bugMetrics?.total ?? 0,
+            `${Math.round(dev.bugMetrics?.fixRate ?? 0)}%`,
+            `${dev.score ?? 0}/100`,
           ]),
         ];
       }
