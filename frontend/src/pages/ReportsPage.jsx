@@ -41,6 +41,7 @@ import {
   Trophy,
   UserCheck,
   Users2,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -1179,12 +1180,15 @@ const SegmentedToggle = ({ options, value, onChange }) => (
   </div>
 );
 
+const JIRA_REPORT_SELECT_CLASS =
+  "field-select h-10 w-full min-w-0 rounded-2xl border border-gray-300 bg-white px-3.5 text-sm font-medium text-slate-800 shadow-sm transition hover:border-gray-400 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-slate-600";
+
 const DateField = ({ value, onChange, label, className }) => (
   <Input
     aria-label={label}
     className={cn(
-      ANALYTICS_FIELD_CLASS,
-      "date-picker-input w-full min-w-0 px-4 text-sm",
+      "h-10 w-full min-w-0 rounded-2xl border border-gray-300 bg-white px-3.5 text-sm text-slate-800 shadow-sm transition hover:border-gray-400 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100",
+      "date-picker-input",
       className
     )}
     type="date"
@@ -6665,7 +6669,6 @@ const JiraReportsDashboard = () => {
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Jira-style analytics with dedicated report pages and drill-down data.</p>
             </div>
             <div className="flex flex-wrap gap-2 print:hidden">
-              <ReportExportDropdown onPdf={() => window.print()} onExcel={exportCurrentExcel} onCsv={exportCurrentReport} />
               <EnterpriseActionButton icon={Share2} onClick={shareReport}>Share</EnterpriseActionButton>
             </div>
           </div>
@@ -6690,23 +6693,31 @@ const JiraReportsDashboard = () => {
 
         <div className="min-w-0 space-y-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900/90 print:hidden">
           <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
-            <select aria-label="Project" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.projectId} onChange={(event) => updateFilter("projectId", event.target.value)}>
+            <select aria-label="Project" className={JIRA_REPORT_SELECT_CLASS} value={filters.projectId} onChange={(event) => updateFilter("projectId", event.target.value)}>
               <option value="all">All projects</option>
               {projects.map((project) => <option key={project._id} value={project._id}>{project.name}</option>)}
             </select>
-            <select aria-label="Sprint" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.sprintId} disabled={!selectedProjectId} onChange={(event) => updateFilter("sprintId", event.target.value)}>
+            <select aria-label="Sprint" className={JIRA_REPORT_SELECT_CLASS} value={filters.sprintId} disabled={!selectedProjectId} onChange={(event) => updateFilter("sprintId", event.target.value)}>
               <option value="all">All sprints</option>
               <option value="backlog">Backlog</option>
               {sprints.map((sprint) => <option key={sprint._id} value={sprint._id}>{sprint.name}</option>)}
             </select>
-            <select aria-label="Team" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.teamId} onChange={(event) => updateFilter("teamId", event.target.value)}>
+            <select aria-label="Team" className={JIRA_REPORT_SELECT_CLASS} value={filters.teamId} onChange={(event) => updateFilter("teamId", event.target.value)}>
               <option value="all">All teams</option>
               {teams.map((team) => <option key={resolveTeamId(team)} value={resolveTeamId(team)}>{team.name}</option>)}
             </select>
-            <select aria-label="Date Range" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={datePreset} onChange={(event) => updateDatePreset(event.target.value)}>
+            <select aria-label="Date Range" className={JIRA_REPORT_SELECT_CLASS} value={datePreset} onChange={(event) => updateDatePreset(event.target.value)}>
               {REPORT_DATE_PRESETS.map((preset) => <option key={preset.value} value={preset.value}>{preset.label}</option>)}
             </select>
-            <Button type="button" variant="outline" size="sm" className="h-10" aria-expanded={showAdvancedFilters} aria-controls="reports-advanced-filters" onClick={() => setShowAdvancedFilters((open) => !open)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-10 rounded-2xl border border-gray-300 bg-white px-3.5 font-medium text-slate-700 shadow-sm hover:border-gray-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:bg-slate-800"
+              aria-expanded={showAdvancedFilters}
+              aria-controls="reports-advanced-filters"
+              onClick={() => setShowAdvancedFilters((open) => !open)}
+            >
               More Filters
               {activeAdvancedFilterCount > 0 ? <span className="rounded-full bg-blue-100 px-1.5 text-xs text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">{activeAdvancedFilterCount}</span> : null}
               <ChevronDown className={cn("h-4 w-4 transition-transform", showAdvancedFilters && "rotate-180")} />
@@ -6714,36 +6725,36 @@ const JiraReportsDashboard = () => {
           </div>
           {datePreset === "custom" ? (
             <div className="grid gap-2 sm:max-w-lg sm:grid-cols-2">
-              <DateField label="Date from" className="h-10 rounded-lg px-3" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} />
-              <DateField label="Date to" className="h-10 rounded-lg px-3" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} />
+              <DateField label="Date from" className="h-10 rounded-2xl border border-gray-300 px-3.5" value={filters.dateFrom} onChange={(event) => updateFilter("dateFrom", event.target.value)} />
+              <DateField label="Date to" className="h-10 rounded-2xl border border-gray-300 px-3.5" value={filters.dateTo} onChange={(event) => updateFilter("dateTo", event.target.value)} />
             </div>
           ) : null}
           {showAdvancedFilters ? (
             <div id="reports-advanced-filters" role="region" aria-label="Advanced filters" className="grid gap-2 border-t border-slate-200 pt-3 sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800">
-              <select aria-label="Developer" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.developerId} onChange={(event) => updateFilter("developerId", event.target.value)}>
+              <select aria-label="Developer" className={JIRA_REPORT_SELECT_CLASS} value={filters.developerId} onChange={(event) => updateFilter("developerId", event.target.value)}>
                 <option value="all">All developers</option>
                 {members.filter((member) => member.role === "Developer").map((member) => <option key={resolveUserId(member)} value={resolveUserId(member)}>{member.name}</option>)}
               </select>
-              <select aria-label="Tester" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.testerId} onChange={(event) => updateFilter("testerId", event.target.value)}>
+              <select aria-label="Tester" className={JIRA_REPORT_SELECT_CLASS} value={filters.testerId} onChange={(event) => updateFilter("testerId", event.target.value)}>
                 <option value="all">All testers</option>
                 {reportTesters.map((tester) => <option key={resolveUserId(tester)} value={resolveUserId(tester)}>{resolveUserLabel(tester)}</option>)}
               </select>
-              <select aria-label="Priority" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.priority} onChange={(event) => updateFilter("priority", event.target.value)}>
+              <select aria-label="Priority" className={JIRA_REPORT_SELECT_CLASS} value={filters.priority} onChange={(event) => updateFilter("priority", event.target.value)}>
                 <option value="all">All priorities</option>
                 {PRIORITIES.map((priority) => <option key={priority} value={priority}>{priority}</option>)}
               </select>
-              <select aria-label="Severity" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.severity} onChange={(event) => updateFilter("severity", event.target.value)}>
+              <select aria-label="Severity" className={JIRA_REPORT_SELECT_CLASS} value={filters.severity} onChange={(event) => updateFilter("severity", event.target.value)}>
                 <option value="all">All severities</option>
                 {BUG_SEVERITY_OPTIONS.map((severity) => <option key={severity} value={severity}>{severity}</option>)}
               </select>
-              <select aria-label="Status" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
+              <select aria-label="Status" className={JIRA_REPORT_SELECT_CLASS} value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
                 {statusFilterOptions.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}
               </select>
-              <select aria-label="Release" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={filters.releaseId} onChange={(event) => updateFilter("releaseId", event.target.value)}>
+              <select aria-label="Release" className={JIRA_REPORT_SELECT_CLASS} value={filters.releaseId} onChange={(event) => updateFilter("releaseId", event.target.value)}>
                 <option value="all">All releases</option>
                 {releaseOptions.map((release) => <option key={release.id} value={release.id}>{release.name}</option>)}
               </select>
-              <select aria-label="Sprint Comparison" className={cn(ANALYTICS_SELECT_CLASS, "h-10 w-full min-w-0 rounded-lg px-3")} value={comparisonMode} onChange={(event) => updateComparisonMode(event.target.value)}>
+              <select aria-label="Sprint Comparison" className={JIRA_REPORT_SELECT_CLASS} value={comparisonMode} onChange={(event) => updateComparisonMode(event.target.value)}>
                 <option value="sprint">Current vs Previous Sprint</option>
                 <option value="month">Current vs Previous Month</option>
                 <option value="release">Current vs Previous Release</option>

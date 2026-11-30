@@ -6,9 +6,12 @@ import {
   Video,
   Check,
   Hash,
+  ImageIcon,
   Menu,
+  MessageCircle,
   MoreHorizontal,
   Phone,
+  FileText,
   Pin,
   Search,
   Star,
@@ -57,6 +60,8 @@ const ChatHeader = memo(
   ({
     conversation,
     currentUserId,
+    activeTab = "chat",
+    onChangeTab,
     nextMeeting,
     onlineUsers,
     onJoinMeeting,
@@ -273,7 +278,7 @@ const ChatHeader = memo(
     };
 
     return (
-      <header className="flex min-h-[86px] shrink-0 items-center gap-3 border-b border-slate-200 bg-white/88 px-3 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-5">
+      <header className="flex min-h-[86px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white/88 px-3 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-5">
         <Button
           type="button"
           variant="ghost"
@@ -334,6 +339,37 @@ const ChatHeader = memo(
           </div>
 
         </div>
+
+        <nav
+          aria-label="Conversation views"
+          role="tablist"
+          className="order-3 flex w-full items-center justify-center gap-5 border-t border-slate-100 pt-2 md:order-none md:w-auto md:justify-start md:border-t-0 md:pt-0"
+        >
+          {[
+            ["chat", "Chat", MessageCircle],
+            ["files", "Files", FileText],
+            ["photos", "Photos", ImageIcon],
+          ].map(([tab, label, Icon]) => (
+            <button
+              key={tab}
+              id={`conversation-tab-${tab}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
+              aria-controls="conversation-view-panel"
+              onClick={() => onChangeTab?.(tab)}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-2 border-b-2 px-1 py-2 text-sm font-semibold transition-colors",
+                activeTab === tab
+                  ? "border-blue-600 text-slate-950 dark:text-white"
+                  : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </nav>
 
         <div className="relative flex shrink-0 items-center gap-2">
           {conversation?.type === "direct" ? (
