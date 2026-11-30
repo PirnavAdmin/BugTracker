@@ -372,72 +372,47 @@ const ChatHeader = memo(
         </nav>
 
         <div className="relative flex shrink-0 items-center gap-2">
-          {conversation?.type === "direct" ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                onClick={() => startCall({ conversation, callType: "audio" })}
-                disabled={!isDirectCallAvailable}
-                title="Audio call"
-                aria-label="Audio call"
-              >
-                <Phone className="h-4 w-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                onClick={() => startCall({ conversation, callType: "video" })}
-                disabled={!isDirectCallAvailable}
-                title="Start video call"
-                aria-label="Start video call"
-              >
-                <Video className="h-4 w-4" />
-              </Button>
-            </>
-          ) : (
-            <>
-              {activeChannelCall && !activeCall ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm hover:from-blue-600 hover:to-blue-700"
-                  onClick={() => joinCall(activeChannelCall)}
-                >
-                  <Phone className="h-4 w-4" />
-                  Join
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="hidden border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-100 sm:inline-flex"
-                onClick={() => startCall({ conversation, callType: "audio" })}
-                disabled={!isGroupCallAvailable}
-              >
-                <Phone className="h-4 w-4" />
-                Audio
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="hidden border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-100 sm:inline-flex"
-                onClick={() => startCall({ conversation, callType: "video" })}
-                title="Start video call"
-                aria-label="Start video call"
-                disabled={!isGroupCallAvailable}
-              >
-                <Video className="h-4 w-4" />
-                Video
-              </Button>
-            </>
-          )}
+          {conversation?.type !== "direct" && activeChannelCall && !activeCall ? (
+            <Button
+              type="button"
+              size="sm"
+              className="bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm hover:from-blue-600 hover:to-blue-700"
+              onClick={() => joinCall(activeChannelCall)}
+            >
+              <Phone className="h-4 w-4" />
+              Join
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn(
+              "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
+              conversation?.type !== "direct" && "hidden sm:inline-flex"
+            )}
+            onClick={() => startCall({ conversation, callType: "audio" })}
+            disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : isGroupCallAvailable)}
+            title="Start audio call"
+            aria-label="Start audio call"
+          >
+            <Phone className="h-4 w-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className={cn(
+              "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
+              conversation?.type !== "direct" && "hidden sm:inline-flex"
+            )}
+            onClick={() => startCall({ conversation, callType: "video" })}
+            disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : isGroupCallAvailable)}
+            title="Start video call"
+            aria-label="Start video call"
+          >
+            <Video className="h-4 w-4" />
+          </Button>
 
           {isSearchOpen ? (
             <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100/90 px-2.5 py-1 dark:border-slate-800 dark:bg-slate-900 sm:gap-2">
