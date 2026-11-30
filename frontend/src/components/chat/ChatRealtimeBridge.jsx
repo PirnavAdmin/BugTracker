@@ -210,6 +210,7 @@ const ChatRealtimeBridge = () => {
         stopped: payload.stopped,
       });
     const handleMessageSeen = (payload) => markSeenLocal(payload);
+    const handleRenamed = (payload) => useChatStore.getState().applyConversationRenamed(payload);
     const handleCleared = (payload) => {
       useChatStore.getState().applyConversationCleared(payload);
       setToast(null);
@@ -238,6 +239,7 @@ const ChatRealtimeBridge = () => {
     };
 
     socket.on("conversation_cleared", handleCleared);
+    socket.on("conversation_renamed", handleRenamed);
     socket.on("receive_message", handleReceiveMessage);
     socket.on("online_users", handleOnlineUsers);
     socket.on("user_typing", handleTyping);
@@ -249,6 +251,7 @@ const ChatRealtimeBridge = () => {
 
     return () => {
       socket.off("conversation_cleared", handleCleared);
+      socket.off("conversation_renamed", handleRenamed);
       socket.off("receive_message", handleReceiveMessage);
       socket.off("online_users", handleOnlineUsers);
       socket.off("user_typing", handleTyping);

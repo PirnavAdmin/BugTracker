@@ -11,6 +11,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Phone,
+  Pencil,
   FileText,
   Pin,
   Search,
@@ -78,6 +79,34 @@ const ChatHeader = memo(
     searchMatchTotal = 0,
   }) => {
     const { activeCall, callPresence, presentingUsers, channelCalls, joinCall, startCall } = useCall();
+    const renameConversation = useChatStore((state) => state.renameConversation);
+    const [renameDialog, setRenameDialog] = useState(null);
+    const [renameDraft, setRenameDraft] = useState("");
+    const [renameError, setRenameError] = useState("");
+    const [isRenaming, setIsRenaming] = useState(false);
+    const renamePendingRef = useRef(false);
+    const canRename = conversation?.type === "group" && conversation?.canRename === true;
+    const handleRename = async (event) => {
+      event.preventDefault();
+      if (!renameDialog || !canRename || renamePendingRef.current) return;
+      const name = renameDraft.trim();
+      if (!name || name.length > 120) {
+        setRenameError("Chat name must contain 1 to 120 characters");
+        return;
+      }
+      renamePendingRef.current = true;
+      setIsRenaming(true);
+      setRenameError("");
+      try {
+        await renameConversation(renameDialog.id, name);
+        setRenameDialog(null);
+      } catch (error) {
+        setRenameError(error?.response?.data?.message || error?.message || "Unable to rename chat. Please try again.");
+      } finally {
+        renamePendingRef.current = false;
+        setIsRenaming(false);
+      }
+    };
     const addParticipantsToConversation = useChatStore(
       (state) => state.addParticipantsToConversation
     );
@@ -176,6 +205,8 @@ const ChatHeader = memo(
 
     useEffect(() => {
       setIsActionsMenuOpen(false);
+      setRenameDialog(null);
+      setRenameError("");
       setClearDialogConversation(null);
       setClearError("");
     }, [conversation?._id]);
@@ -303,7 +334,44 @@ const ChatHeader = memo(
 
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="truncate text-base font-extrabold text-slate-950 dark:text-slate-100 sm:text-lg">{title}</h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="truncate text-base font-extrabold text-slate-950 dark:text-slate-100 sm:text-lg">{title}</h1>
+              {canRename ? (
+                <Dialog open={Boolean(renameDialog)} onOpenChange={(open) => {
+                  if (isRenaming) return;
+                  setRenameError("");
+                  setRenameDraft(title);
+                  setRenameDialog(open ? { id: getId(conversation) } : null);
+                }}>
+                  <DialogTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon"
+                      className="h-8 w-8 shrink-0 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      disabled={isRenaming} title="Edit name" aria-label="Edit name">
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-sm" onEscapeKeyDown={(event) => { if (isRenaming) event.preventDefault(); }}>
+                    <form onSubmit={handleRename} aria-busy={isRenaming}>
+                      <DialogHeader>
+                        <DialogTitle>Edit chat name</DialogTitle>
+                        <DialogDescription>Change the shared chat display name for all participants.</DialogDescription>
+                      </DialogHeader>
+                      <label htmlFor="chat-rename-name" className="mt-4 block text-sm font-medium">Chat name</label>
+                      <Input id="chat-rename-name" value={renameDraft} maxLength={120} autoFocus
+                        disabled={isRenaming} aria-invalid={Boolean(renameError)}
+                        aria-describedby={renameError ? "chat-rename-error" : undefined}
+                        onChange={(event) => { setRenameDraft(event.target.value); setRenameError(""); }} />
+                      {renameError ? <p id="chat-rename-error" role="alert" className="mt-2 text-sm text-rose-600">{renameError}</p> : null}
+                      {isRenaming ? <p role="status" className="mt-2 text-sm text-slate-500">Saving name…</p> : null}
+                      <DialogFooter className="mt-4">
+                        <Button type="button" variant="outline" disabled={isRenaming} onClick={() => setRenameDialog(null)}>Cancel</Button>
+                        <Button type="submit" disabled={isRenaming || !renameDraft.trim()}>{isRenaming ? "Saving…" : "Save"}</Button>
+                      </DialogFooter>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              ) : null}
+            </div>
             <Badge
               variant={conversation?.type === "direct" ? "success" : "default"}
               className="shrink-0"

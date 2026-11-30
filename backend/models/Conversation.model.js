@@ -22,6 +22,9 @@ const conversationSchema = new Schema(
       trim: true,
       default: "",
     },
+    // Shared chat title; channel discovery continues to maintain the entity name.
+    displayNameOverride: { type: String, trim: true, maxlength: 120, default: "" },
+    nameUpdatedAt: { type: Date, default: null },
     participants: {
       type: [
         {

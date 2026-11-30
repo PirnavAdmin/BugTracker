@@ -8,6 +8,7 @@ import {
   fetchChatConversations,
   fetchChatMessages,
   removeChatConversationParticipant,
+  renameChatConversation,
   searchChatUsers,
   sendChatMessage,
   deleteChatMessage,
@@ -75,6 +76,12 @@ const sortConversations = (items) =>
     const rightDate = new Date(right.lastMessageAt || right.updatedAt || right.createdAt || 0);
     return rightDate.getTime() - leftDate.getTime();
   });
+
+const preserveNewerName = (existing, incoming) =>
+  new Date(existing?.nameUpdatedAt || 0) > new Date(incoming?.nameUpdatedAt || 0)
+    ? { ...incoming, name: existing.name, displayNameOverride: existing.displayNameOverride,
+        nameUpdatedAt: existing.nameUpdatedAt }
+    : incoming;
 
 const mergeMessage = (messages = [], incomingMessage, tempId) => {
   const incomingId = getId(incomingMessage);
@@ -244,7 +251,8 @@ export const useChatStore = create((set, get) => ({
         if (conversation.clearedAt) get().applyConversationCleared({ conversationId: getId(conversation), clearedAt: conversation.clearedAt });
       }
       set({
-        conversations: sortConversations(conversations.map((conversation) => applyHistoryBoundary(conversation,
+        conversations: sortConversations(conversations.map((conversation) => applyHistoryBoundary(
+          preserveNewerName(get().conversations.find((item) => getId(item) === getId(conversation)), conversation),
           latestClear(conversation.clearedAt, get().clearedAtByConversation[getId(conversation)])))),
         hasLoadedConversations: true,
         isLoadingConversations: false,
@@ -401,6 +409,27 @@ export const useChatStore = create((set, get) => ({
     }));
 
     return conversation;
+  },
+
+  applyConversationRenamed: (payload) => {
+    if (!payload?.conversationId || !payload.name?.trim() || !payload.nameUpdatedAt) return;
+    set((state) => ({
+      conversations: state.conversations.map((conversation) =>
+        getId(conversation) === String(payload.conversationId) && conversation.type === "group"
+          ? preserveNewerName(conversation, { ...conversation, name: payload.name,
+              displayNameOverride: payload.displayNameOverride, nameUpdatedAt: payload.nameUpdatedAt })
+          : conversation),
+    }));
+  },
+
+  renameConversation: async (conversationId, name) => {
+    const userId = get().currentUserId;
+    const result = await renameChatConversation(conversationId, name.trim());
+    if (result?.conversationId !== String(conversationId) || !result?.name?.trim() || !result.nameUpdatedAt) {
+      throw new Error("Unable to confirm the new chat name");
+    }
+    if (get().currentUserId === userId) get().applyConversationRenamed(result);
+    return result;
   },
 
   removeParticipantFromConversation: async (conversationId, userId) => {
