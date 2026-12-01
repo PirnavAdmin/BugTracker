@@ -30,6 +30,7 @@ import { getChatSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
 
 const CallContext = createContext(null);
+const EMPTY_CALL_MESSAGES = [];
 const getId = (value) => String(value?._id || value?.id || value || "");
 const getDescriptionKey = (description = {}) =>
   `${description.type || ""}:${description.sdp || ""}`;
@@ -425,7 +426,7 @@ export const CallProvider = ({ children }) => {
   const [incomingCall, setIncomingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
   const callConversationMessages = useChatStore((state) =>
-    state.messagesByConversation[getId(activeCall?.conversationId)] || []
+    state.messagesByConversation[getId(activeCall?.conversationId)] || EMPTY_CALL_MESSAGES
   );
   const [channelCalls, setChannelCalls] = useState({});
   const [callPresence, setCallPresence] = useState({});
