@@ -330,51 +330,7 @@ const SprintOverviewScreen = ({
             </div>
           </div>
         </section>
-      ) : (
-        <section className="rounded-[24px] border border-slate-200/80 bg-white/95 p-8 text-center shadow-[0_20px_48px_-32px_rgba(15,23,42,0.3)] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-black/40">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
-            <CalendarClock className="h-7 w-7" />
-          </div>
-          <h2 className="mt-4 text-xl font-bold tracking-tight text-slate-950 dark:text-slate-100">
-            No Active Sprint in this Project
-          </h2>
-          <p className="mx-auto mt-2 max-w-lg text-sm text-slate-600 dark:text-slate-400">
-            There is no active sprint running currently. Start one of your planned sprints below or schedule work in the planning board.
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {plannedSprints.length && permissions.canManageSprints ? (
-              <Button
-                type="button"
-                className="h-10 rounded-[10px] bg-blue-600 text-white shadow-sm hover:bg-blue-700"
-                onClick={() => onStartSprint?.(plannedSprints[0])}
-              >
-                <Play className="h-4 w-4" />
-                Start &quot;{plannedSprints[0].name}&quot;
-              </Button>
-            ) : null}
-            {permissions.canManageSprints ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10 rounded-[10px] border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                onClick={onCreateSprint}
-              >
-                <Plus className="h-4 w-4" />
-                Create New Sprint
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 rounded-[10px] border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60"
-              onClick={onSwitchToPlanning}
-            >
-              <ClipboardList className="h-4 w-4" />
-              Go to Planning Board
-            </Button>
-          </div>
-        </section>
-      )}
+      ) : null}
 
       {/* KPI Cards Grid */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -532,6 +488,52 @@ const SprintOverviewScreen = ({
           </div>
         </div>
       </div>
+
+      {!activeSprint ? (
+        <section className="rounded-[24px] border border-slate-200/80 bg-white/95 p-8 text-center shadow-[0_20px_48px_-32px_rgba(15,23,42,0.3)] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-black/40">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400">
+            <CalendarClock className="h-7 w-7" />
+          </div>
+          <h2 className="mt-4 text-xl font-bold tracking-tight text-slate-950 dark:text-slate-100">
+            No Active Sprint in this Project
+          </h2>
+          <p className="mx-auto mt-2 max-w-lg text-sm text-slate-600 dark:text-slate-400">
+            There is no active sprint running currently. Start one of your planned sprints below or schedule work in the planning board.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {plannedSprints.length && permissions.canManageSprints ? (
+              <Button
+                type="button"
+                className="h-10 rounded-[10px] bg-blue-600 text-white shadow-sm hover:bg-blue-700"
+                onClick={() => onStartSprint?.(plannedSprints[0])}
+              >
+                <Play className="h-4 w-4" />
+                Start &quot;{plannedSprints[0].name}&quot;
+              </Button>
+            ) : null}
+            {permissions.canManageSprints ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-[10px] border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                onClick={onCreateSprint}
+              >
+                <Plus className="h-4 w-4" />
+                Create New Sprint
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 rounded-[10px] border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60"
+              onClick={onSwitchToPlanning}
+            >
+              <ClipboardList className="h-4 w-4" />
+              Go to Planning Board
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       {/* Stage Breakdown & Visual Status Bar */}
       {totalStories > 0 ? (
