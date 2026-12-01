@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
+import { Link } from "react-router-dom";
 import {
   AlertCircle,
   Ban,
@@ -242,8 +243,27 @@ const FormattedMessageText = ({ text, searchQuery, isOwn }) => {
 };
 
 const MeetingCard = ({ metadata = {}, isOwn }) => {
+  const [copied, setCopied] = useState(false);
   const subject = metadata.title || "Chat meeting";
   const joinUrl = metadata.meetingUrl || "";
+  const meetingPath = (() => {
+    try {
+      const url = new URL(joinUrl, window.location.origin);
+      return `${url.pathname}${url.search}${url.hash}`;
+    } catch {
+      return joinUrl;
+    }
+  })();
+  const handleCopyLink = async () => {
+    if (!joinUrl) return;
+    try {
+      await navigator.clipboard.writeText(new URL(joinUrl, window.location.origin).toString());
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
 
   return (
     <div
@@ -290,10 +310,8 @@ const MeetingCard = ({ metadata = {}, isOwn }) => {
           </span>
         </div>
         {joinUrl ? (
-          <a
-            href={joinUrl}
-            target="_blank"
-            rel="noreferrer"
+          <Link
+            to={meetingPath}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition",
               isOwn
@@ -303,7 +321,22 @@ const MeetingCard = ({ metadata = {}, isOwn }) => {
           >
             Join meeting
             <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          </Link>
+        ) : null}
+        {joinUrl ? (
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className={cn(
+              "ml-2 inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition",
+              isOwn
+                ? "border-white/30 text-white hover:bg-white/10"
+                : "border-slate-200 text-slate-700 hover:bg-white dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            )}
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy link"}
+          </button>
         ) : null}
       </div>
     </div>

@@ -13,16 +13,19 @@ import {
   Hand,
   Minus,
   Maximize2,
+  MessageSquare,
   Mic,
   MicOff,
   MonitorUp,
   Phone,
   PhoneOff,
+  Send,
   UsersRound,
 } from "lucide-react";
 import UserAvatar from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { useChatStore } from "@/lib/chatStore";
 import { getChatSocket } from "@/lib/socket";
 import { cn } from "@/lib/utils";
 
@@ -418,8 +421,12 @@ const getCallStatusLabel = (call, duration) => {
 
 export const CallProvider = ({ children }) => {
   const { token, user } = useAuth();
+  const sendChatMessage = useChatStore((state) => state.sendMessage);
   const [incomingCall, setIncomingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
+  const callConversationMessages = useChatStore((state) =>
+    state.messagesByConversation[getId(activeCall?.conversationId)] || []
+  );
   const [channelCalls, setChannelCalls] = useState({});
   const [callPresence, setCallPresence] = useState({});
   const [presentingUsers, setPresentingUsers] = useState({});
@@ -435,6 +442,9 @@ export const CallProvider = ({ children }) => {
   const [screenSharers, setScreenSharers] = useState({});
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [callSidePanel, setCallSidePanel] = useState("");
+  const [callChatDraft, setCallChatDraft] = useState("");
+  const [callSetup, setCallSetup] = useState(null);
   const [peerStatuses, setPeerStatuses] = useState({});
   const peersRef = useRef(new Map());
   const pendingCandidatesRef = useRef(new Map());
@@ -729,6 +739,8 @@ export const CallProvider = ({ children }) => {
     setIsCameraOff(false);
     setIsSpeakerOff(false);
     setIsMinimized(false);
+    setCallSidePanel("");
+    setCallChatDraft("");
   }, [cleanupAllPeers, stopStreams]);
 
   const notifyIncomingCall = useCallback((call) => {
@@ -1153,7 +1165,7 @@ export const CallProvider = ({ children }) => {
         return;
       }
 
-      if (callStartPendingRef.current || activeCallRef.current || incomingCall) {
+      if (callStartPendingRef.current || activeCallRef.current || incomingCall || callSetup) {
         callLog("ignoring duplicate call start while another call is active", {
           pending: callStartPendingRef.current,
           activeCallId: activeCallRef.current?.callId || null,
@@ -1174,41 +1186,9 @@ export const CallProvider = ({ children }) => {
 
       setError("");
       setIsCameraOff(callType !== "video");
-      callStartPendingRef.current = true;
-      try {
-        await getMedia(callType);
-      } catch (mediaError) {
-        callStartPendingRef.current = false;
-        return;
-      }
-      const socket = getChatSocket(token);
-      if (!socket?.connected) {
-        callStartPendingRef.current = false;
-        setError("Chat connection is unavailable. Reconnect and try the call again.");
-        stopStreams();
-        return;
-      }
-      socket.emit(
-        "call:start",
-        {
-          conversationId: getId(conversation),
-          receiverId: isGroup ? undefined : getId(receiver),
-          callType,
-          meetingId: String(meetingId || ""),
-          notifyMessage: String(notifyMessage || ""),
-        },
-        (response) => {
-          if (!response?.ok) {
-            callStartPendingRef.current = false;
-            stopStreams();
-            setError(response?.error || "Unable to start call.");
-          } else {
-            callStartPendingRef.current = false;
-          }
-        }
-      );
+      setCallSetup({ mode: "start", conversation, callType, meetingId, notifyMessage });
     },
-    [getMedia, incomingCall, stopStreams, token, user]
+    [callSetup, incomingCall, user]
   );
 
   const joinCall = useCallback(
@@ -1219,16 +1199,57 @@ export const CallProvider = ({ children }) => {
 
       setError("");
       setIsCameraOff((call.callType || "audio") !== "video");
-      await getMedia(call.callType || "audio");
-      setActiveCall({
-        ...call,
-        scope: "group",
-        status: "lobby",
-      });
-      getChatSocket(token)?.emit("call:join", { callId: call.callId });
+      setCallSetup({ mode: "join", call, callType: call.callType || "audio" });
     },
-    [getMedia, token]
+    []
   );
+
+  const confirmCallSetup = useCallback(async () => {
+    if (!callSetup) return;
+    const { mode, callType, conversation, call, meetingId = "", notifyMessage = "" } = callSetup;
+    try {
+      setError("");
+      const mediaType =
+        callType === "video" && isCameraOff && hasLiveTrack(localStreamRef.current, "audio")
+          ? "audio"
+          : callType;
+      await getMedia(mediaType);
+      if (mode === "join") {
+        setCallSetup(null);
+        setActiveCall({ ...call, scope: "group", status: "lobby" });
+        getChatSocket(token)?.emit("call:join", { callId: call.callId });
+        return;
+      }
+
+      const isGroup = conversation.type !== "direct";
+      const receiver = (conversation.participants || []).find(
+        (participant) => getId(participant) !== getId(user)
+      );
+      const socket = getChatSocket(token);
+      if (!socket?.connected) {
+        setError("Chat connection is unavailable. Reconnect and try the call again.");
+        return;
+      }
+
+      callStartPendingRef.current = true;
+      setCallSetup(null);
+      socket.emit("call:start", {
+        conversationId: getId(conversation),
+        receiverId: isGroup ? undefined : getId(receiver),
+        callType,
+        meetingId: String(meetingId || ""),
+        notifyMessage: String(notifyMessage || ""),
+      }, (response) => {
+        callStartPendingRef.current = false;
+        if (!response?.ok) {
+          stopStreams();
+          setError(response?.error || "Unable to start call.");
+        }
+      });
+    } catch {
+      // Leave the setup panel open so media permissions can be retried.
+    }
+  }, [callSetup, getMedia, isCameraOff, stopStreams, token, user]);
 
   const acceptCall = useCallback(async () => {
     if (!incomingCall) {
@@ -2066,6 +2087,21 @@ export const CallProvider = ({ children }) => {
   const callTitle = isGroupCall
     ? activeCall?.channelName || "Group call"
     : activeCall?.peer?.name || "Call";
+  const callMessages = callConversationMessages.filter(
+    (message) => getId(message.conversationId) === getId(activeCall?.conversationId)
+  );
+  const sendInCallChat = async (event) => {
+    event.preventDefault();
+    const conversationId = getId(activeCall?.conversationId);
+    const message = callChatDraft.trim();
+    if (!conversationId || !message) return;
+    try {
+      const sent = await sendChatMessage({ conversationId, message, currentUser: user });
+      if (sent) setCallChatDraft("");
+    } catch {
+      setError("Unable to send your meeting message.");
+    }
+  };
   const waitingTitle = isGroupCall
     ? "Waiting for participants to join"
     : `Waiting for ${activeCall?.peer?.name || "participant"} to join`;
@@ -2261,6 +2297,39 @@ export const CallProvider = ({ children }) => {
           </div>
         </div>
       ) : null}
+      {callSetup ? (
+        <div className="fixed inset-0 z-[78] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm">
+          <section className="w-full max-w-xl overflow-hidden rounded-[28px] border border-slate-200 bg-white text-slate-950 shadow-2xl">
+            <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
+              <h2 className="text-lg font-extrabold">{callSetup.mode === "start" ? "Start meeting" : "Join meeting"}</h2>
+              <p className="mt-1 text-sm text-slate-500">Review your camera and microphone. Your browser will request permission if needed.</p>
+            </div>
+            <div className="grid gap-4 p-5 sm:grid-cols-[minmax(0,1fr)_180px] sm:p-6">
+              <div className="relative min-h-[210px] overflow-hidden rounded-2xl bg-slate-900">
+                <LocalVideo stream={localStream} user={user} showVideo={Boolean(callSetup.callType === "video" && localStream && !isCameraOff)} />
+                {!localStream ? <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm font-medium text-white/70">Enable your devices to preview before joining.</div> : null}
+              </div>
+              <div className="flex flex-col justify-center gap-3">
+                <Button type="button" variant="outline" onClick={() => getMedia(callSetup.callType).catch(() => {})}>
+                  {localStream ? "Devices ready" : "Enable devices"}
+                </Button>
+                <Button type="button" variant="outline" onClick={toggleMute} disabled={!localStream}>
+                  {isMuted ? "Turn microphone on" : "Mute microphone"}
+                </Button>
+                {callSetup.callType === "video" ? (
+                  <Button type="button" variant="outline" onClick={toggleCamera} disabled={!localStream}>
+                    {isCameraOff ? "Turn camera on" : "Turn camera off"}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex flex-col-reverse gap-2 border-t border-slate-200 p-4 sm:flex-row sm:justify-end sm:px-6">
+              <Button type="button" variant="outline" onClick={() => { setCallSetup(null); stopStreams(); }}>Cancel</Button>
+              <Button type="button" onClick={confirmCallSetup}>{callSetup.mode === "start" ? "Start meeting" : "Join now"}</Button>
+            </div>
+          </section>
+        </div>
+      ) : null}
       {activeCall && !isMinimized ? (
         <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/88 p-2 text-white backdrop-blur-sm sm:p-3">
           <div
@@ -2281,6 +2350,28 @@ export const CallProvider = ({ children }) => {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={cn("bg-white/10 text-white hover:bg-white/20 hover:text-white", callSidePanel === "chat" && "bg-blue-600")}
+                  onClick={() => setCallSidePanel((current) => current === "chat" ? "" : "chat")}
+                  title="Open meeting chat"
+                  aria-label="Open meeting chat"
+                >
+                  <MessageSquare className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">Chat</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={cn("bg-white/10 text-white hover:bg-white/20 hover:text-white", callSidePanel === "participants" && "bg-blue-600")}
+                  onClick={() => setCallSidePanel((current) => current === "participants" ? "" : "participants")}
+                  title="View participants"
+                  aria-label="View participants"
+                >
+                  <UsersRound className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">{joinedParticipantCount}</span>
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -2307,6 +2398,48 @@ export const CallProvider = ({ children }) => {
             </div>
 
             <div ref={stageRef} className="call-stage relative min-h-0 flex-1 overflow-hidden bg-slate-900">
+              {callSidePanel ? (
+                <aside className="absolute right-0 top-0 bottom-24 z-30 flex w-full max-w-sm flex-col border-l border-white/10 bg-slate-950/95 shadow-2xl backdrop-blur-xl sm:bottom-28">
+                  <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                    <h3 className="font-bold">{callSidePanel === "chat" ? "Meeting chat" : "Participants"}</h3>
+                    <Button type="button" variant="ghost" size="icon" className="text-white hover:bg-white/10" onClick={() => setCallSidePanel("")} aria-label="Close panel"><Minus className="h-4 w-4" /></Button>
+                  </div>
+                  {callSidePanel === "participants" ? (
+                    <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+                      <div className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-sm">
+                        <span className="truncate">{user?.name || "You"} (you)</span>
+                        <span className="text-xs text-emerald-300">{getId(activeCall?.createdBy || activeCall?.callerId) === getId(user) ? "Host" : "Joined"}</span>
+                      </div>
+                      {participants.filter((participant) => getId(participant.user) !== getId(user)).map((participant) => {
+                        const participantId = getId(participant.user);
+                        return (
+                          <div key={participantId} className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
+                            <span className="truncate">{participant.user?.name || "Member"}</span>
+                            <span className="shrink-0 text-xs text-white/55">{raisedHands[participantId] ? "Hand raised" : participant.status || "Invited"}</span>
+                          </div>
+                        );
+                      })}
+                      {!participants.length ? <p className="px-2 py-3 text-sm text-white/55">No other participants have joined yet.</p> : null}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+                        {callMessages.filter((message) => message?.metadata?.type !== "meeting").map((message) => (
+                          <div key={getId(message)} className="rounded-xl bg-white/8 px-3 py-2">
+                            <p className="text-xs font-bold text-blue-200">{message.sender?.name || message.senderName || (getId(message.senderId) === getId(user) ? "You" : "Teammate")}</p>
+                            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-white/90">{message.message}</p>
+                          </div>
+                        ))}
+                        {!callMessages.length ? <p className="px-2 py-3 text-sm text-white/55">Messages sent here are also saved in this chat.</p> : null}
+                      </div>
+                      <form onSubmit={sendInCallChat} className="flex gap-2 border-t border-white/10 p-3">
+                        <input value={callChatDraft} onChange={(event) => setCallChatDraft(event.target.value)} placeholder="Message everyone" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-sm text-white outline-none placeholder:text-white/40 focus:border-blue-400" />
+                        <Button type="submit" size="icon" disabled={!callChatDraft.trim()} aria-label="Send meeting message"><Send className="h-4 w-4" /></Button>
+                      </form>
+                    </>
+                  )}
+                </aside>
+              ) : null}
               {isGroupCall && hasFeaturedShareLayout ? (
                 <div className="absolute inset-0 z-10 flex min-h-0 flex-col gap-3 bg-slate-900 p-2 sm:p-3 lg:flex-row">
                   <div className="min-h-[280px] flex-1">
