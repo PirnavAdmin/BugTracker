@@ -2263,13 +2263,20 @@ html.dark:not([data-theme="light"]) body {
 .cc-roam {
   position: absolute;
   z-index: 0;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   width: 88px;
   height: 103px;
   left: 4%;
   top: 90%;
   animation: cc-walk 60s linear infinite;
   filter: drop-shadow(0 8px 6px rgba(30, 20, 90, 0.3));
+}
+
+.cc-roam:hover,
+.cc-roam:hover .cc-la,
+.cc-roam:hover .cc-lb {
+  animation-play-state: paused;
 }
 
 @keyframes cc-walk {
