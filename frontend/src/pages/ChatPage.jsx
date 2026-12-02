@@ -3,7 +3,9 @@ import { CalendarDays, Star } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ChatMeetingDialog from "@/components/chat/ChatMeetingDialog";
 import ChatMeetingsPanel from "@/components/chat/ChatMeetingsPanel";
+import ChatActivityPanel from "@/components/chat/ChatActivityPanel";
 import ChatModuleNav from "@/components/chat/ChatModuleNav";
+import ChatPeoplePanel from "@/components/chat/ChatPeoplePanel";
 import ChatSidebar from "@/components/chat/ChatSidebar";
 import ChatWindow from "@/components/chat/ChatWindow";
 import { useCall } from "@/components/chat/CallProvider";
@@ -20,6 +22,7 @@ import {
 } from "@/lib/chat-meetings";
 import {
   deleteChatMeeting,
+  fetchChatActivity,
   fetchAllChatMeetings,
   scheduleChatMeeting,
   updateChatMeeting,
@@ -31,10 +34,13 @@ const getId = (value) => String(value?._id || value?.id || value || "");
 
 const ChatPage = () => {
   const { token, user } = useAuth();
-  const { channelCalls, joinCall, startCall } = useCall();
+  const { activeCall, callPresence, channelCalls, joinCall, startCall } = useCall();
   const location = useLocation();
   const navigate = useNavigate();
   const [activeModule, setActiveModule] = useState("chats");
+  const [activities, setActivities] = useState([]);
+  const [isLoadingActivity, setIsLoadingActivity] = useState(false);
+  const [selectedActivity, setSelectedActivity] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMeetingDialogOpen, setIsMeetingDialogOpen] = useState(false);
   const [meetingDialogMode, setMeetingDialogMode] = useState("create");
@@ -165,12 +171,55 @@ const ChatPage = () => {
   }, [refreshMeetings]);
 
   useEffect(() => {
-    const availableModules = ["chats", "meetings", "pinned", "starred", "archives"];
+    const availableModules = ["chats", "meetings", "activity", "people", "pinned", "starred", "archives"];
 
     if (availableModules.includes(queryModule) && activeModule !== queryModule) {
       setActiveModule(queryModule);
     }
   }, [activeModule, queryModule]);
+
+  useEffect(() => {
+    if (activeModule !== "activity") return;
+    let isCurrent = true;
+    setIsLoadingActivity(true);
+    fetchChatActivity()
+      .then((items) => {
+        if (isCurrent) setActivities(items);
+      })
+      .catch(() => {
+        if (isCurrent) setActivities([]);
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingActivity(false);
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeModule]);
+
+  const handleSelectActivity = useCallback(async (activity) => {
+    const conversationId = getId(activity?.conversationId);
+    if (!conversationId) return;
+    setActiveModule("activity");
+    setSelectedActivity(activity);
+    if (activeConversationId !== conversationId) {
+      await setActiveConversation(conversationId);
+    }
+
+    let state = useChatStore.getState();
+    let messageFound = (state.messagesByConversation[conversationId] || []).some(
+      (message) => getId(message) === getId(activity.messageId)
+    );
+    let pagesLoaded = 0;
+    while (!messageFound && state.hasMoreByConversation[conversationId] && pagesLoaded < 20) {
+      await state.loadMessages(conversationId, { older: true });
+      state = useChatStore.getState();
+      messageFound = (state.messagesByConversation[conversationId] || []).some(
+        (message) => getId(message) === getId(activity.messageId)
+      );
+      pagesLoaded += 1;
+    }
+  }, [activeConversationId, setActiveConversation]);
 
   useEffect(() => {
     if (activeModule !== "chats") {
@@ -589,6 +638,37 @@ const ChatPage = () => {
   );
 
   const renderModuleContent = () => {
+    if (activeModule === "activity") {
+      return (
+        <div className="flex h-full min-w-0 flex-1 overflow-hidden bg-white dark:bg-slate-950">
+          <ChatActivityPanel
+            activities={activities}
+            isLoading={isLoadingActivity}
+            onSelect={handleSelectActivity}
+            selectedActivityId={selectedActivity?.id}
+          />
+          <ChatWindow
+            conversation={activeConversation}
+            currentUser={user}
+            focusMessage={selectedActivity}
+            hasMore={Boolean(hasMoreByConversation[activeConversationId])}
+            isLoadingMessages={isLoadingMessages}
+            messages={activeMessages}
+            onlineUsers={onlineUsers}
+            onDelete={deleteConversation}
+            onLoadOlder={() => activeConversationId && loadMessages(activeConversationId, { older: true })}
+            onOpenMeetingDialog={openCreateMeetingDialog}
+            onSend={sendMessage}
+            onToggleConversationPreference={(field) =>
+              activeConversationId && toggleConversationPreference(activeConversationId, field)
+            }
+            onToggleSidebar={() => setIsSidebarOpen(true)}
+            typingUsers={typingUsers}
+          />
+        </div>
+      );
+    }
+
     if (activeModule === "meetings") {
       return (
         <ChatMeetingsPanel
@@ -605,6 +685,23 @@ const ChatPage = () => {
           onNewMeeting={openCreateMeetingDialog}
           onSearchChange={setMeetingSearch}
           onFilterChange={setMeetingFilter}
+        />
+      );
+    }
+
+    if (activeModule === "people") {
+      return (
+        <ChatPeoplePanel
+          activeCall={activeCall}
+          callPresence={callPresence}
+          conversations={conversations}
+          currentUser={user}
+          onlineUsers={onlineUsers}
+          onBackToChats={() => setActiveModule("chats")}
+          onCreateDirect={createDirectConversation}
+          onOpenConversation={handleSelectConversation}
+          onStartCall={startCall}
+          onToggleFavourite={toggleConversationPreference}
         />
       );
     }
@@ -666,6 +763,12 @@ const ChatPage = () => {
           onDelete={deleteConversation}
           onSearch={searchUsers}
           onSelect={handleSelectConversation}
+          onSelectModule={(moduleId) => {
+            setActiveModule(moduleId);
+            if (!["chats", "starred"].includes(moduleId)) {
+              setIsSidebarOpen(false);
+            }
+          }}
           searchResults={searchResults}
         />
       ) : null}

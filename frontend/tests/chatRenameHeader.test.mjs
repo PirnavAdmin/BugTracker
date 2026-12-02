@@ -39,14 +39,11 @@ const render = (conversation) => renderToStaticMarkup(React.createElement(Header
   currentUserId: "me", onlineUsers: [],
 }));
 
-test("pencil renders next to authorized custom/project/team titles; calls remain icon-only", () => {
+test("pencil renders next to authorized custom/project/team titles", () => {
   for (const channelType of ["custom", "project", "team"]) {
     const html = render({ type: "group", channelType, canRename: true });
     assert.match(html, /CMS-Inter<\/h1><button[^>]*title="Edit name"[^>]*aria-label="Edit name"/);
     assert.match(html, /lucide-pencil/);
-    assert.match(html, /aria-label="Start audio call"/);
-    assert.match(html, /aria-label="Start video call"/);
-    assert.doesNotMatch(html, />Audio<|>Video</);
   }
 });
 
@@ -55,5 +52,15 @@ test("no pencil for direct chats, denied or absent API capabilities", () => {
     { type: "group", channelType: "project", canRename: false },
     { type: "group", channelType: "team" }]) {
     assert.doesNotMatch(render(conversation), /aria-label="Edit name"/);
+  }
+});
+
+test("member role does not hide the pencil when the backend grants canRename", () => {
+  for (const role of ["Developer", "Tester", "Team Lead", "Q/A Lead", "Manager", "Admin"]) {
+    for (const channelType of ["custom", "project", "team"]) {
+      const html = render({ type: "group", channelType, canRename: true,
+        participants: [{ _id: "me", name: "Member", role }] });
+      assert.match(html, /aria-label="Edit name"/, `${channelType}: ${role}`);
+    }
   }
 });

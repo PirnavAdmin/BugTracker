@@ -312,7 +312,10 @@ const serializeConversationForUser = async (conversation, user, unreadCount = 0)
 };
 
 const renameConversation = asyncHandler(async (req, res) => {
-  ensureChatAccess(req, res);
+  if (!req.user) {
+    res.status(401);
+    throw new Error("Unauthorized");
+  }
   if (!isValidObjectId(req.params.id)) {
     res.status(400);
     throw new Error("Invalid conversation id");
@@ -626,7 +629,7 @@ const createMessageDocument = async ({
   const sanitizedClientMessageId = sanitizeText(clientMessageId, 120);
   const sanitizedMetadata =
     metadata && typeof metadata === "object" && !Array.isArray(metadata)
-      ? metadata
+      ? { ...metadata }
       : null;
 
   if (!sanitizedMessage && !sanitizedAttachments.length && !sanitizedMetadata) {
@@ -645,6 +648,13 @@ const createMessageDocument = async ({
     const error = new Error("Conversation not found or inaccessible");
     error.statusCode = 404;
     throw error;
+  }
+
+  if (Array.isArray(sanitizedMetadata?.mentions)) {
+    const participantIds = new Set(conversation.participants.map(objectIdString));
+    sanitizedMetadata.mentions = [...new Set(sanitizedMetadata.mentions
+      .map((mentionedId) => objectIdString(mentionedId?.userId || mentionedId))
+      .filter((mentionedId) => mentionedId && mentionedId !== objectIdString(sender._id) && participantIds.has(mentionedId)))];
   }
 
   if (sanitizedClientMessageId) {
@@ -1422,6 +1432,97 @@ const getMessages = asyncHandler(async (req, res) => {
       nextCursor: hasMore ? messages[0]?.createdAt || null : null,
     },
   });
+});
+
+const getChatActivity = asyncHandler(async (req, res) => {
+  ensureChatAccess(req, res);
+  const userId = objectIdString(req.user._id);
+  const conversations = await Conversation.find({
+    workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+    participants: req.user._id,
+  })
+    .select("_id name type channelType projectId teamId historyClearedAt")
+    .lean();
+
+  if (!conversations.length) {
+    return res.status(200).json({ activities: [] });
+  }
+
+  const visibleConversationFilters = conversations.map((conversation) => {
+    const clearedAt = clearedAtFor(conversation, req.user._id);
+    return {
+      conversationId: conversation._id,
+      ...(clearedAt ? { createdAt: { $gt: new Date(clearedAt) } } : {}),
+    };
+  });
+  const messages = await Message.find({
+    deleted: false,
+    $and: [
+      { $or: visibleConversationFilters },
+      {
+        $or: [
+          { senderId: req.user._id, "metadata.reactions.0": { $exists: true } },
+          { "metadata.mentions": userId },
+        ],
+      },
+    ],
+  })
+    .populate("senderId", userSelect)
+    .sort({ updatedAt: -1, createdAt: -1 })
+    .limit(250)
+    .lean();
+
+  const conversationById = new Map(
+    conversations.map((conversation) => [objectIdString(conversation._id), conversation])
+  );
+  const activities = [];
+  messages.forEach((message) => {
+    const conversationId = objectIdString(message.conversationId);
+    const conversation = conversationById.get(conversationId);
+    const senderId = objectIdString(message.senderId);
+    const preview = String(message.message || "Attachment").slice(0, 180);
+    const conversationName =
+      conversation?.name || conversation?.projectId?.name || conversation?.teamId?.name ||
+      (conversation?.type === "direct" ? "Direct message" : "Group chat");
+
+    if (senderId === userId) {
+      (message.metadata?.reactions || []).forEach((reaction, index) => {
+        if (objectIdString(reaction?.userId) === userId) return;
+        activities.push({
+          id: `${objectIdString(message._id)}-reaction-${index}`,
+          type: "reaction",
+          actorName: reaction?.userName || "A teammate",
+          actorAvatar: "",
+          emoji: reaction?.emoji || "👍",
+          conversationId,
+          conversationName,
+          messageId: objectIdString(message._id),
+          messagePreview: preview,
+          createdAt: reaction?.createdAt || message.updatedAt || message.createdAt,
+        });
+      });
+    }
+
+    if (senderId !== userId && (message.metadata?.mentions || []).some(
+      (mentionedUserId) => objectIdString(mentionedUserId?.userId || mentionedUserId) === userId
+    )) {
+      activities.push({
+        id: `${objectIdString(message._id)}-mention-${userId}`,
+        type: "mention",
+        actorName: message.senderId?.name || "A teammate",
+        actorAvatar: message.senderId?.avatarUrl || "",
+        emoji: "",
+        conversationId,
+        conversationName,
+        messageId: objectIdString(message._id),
+        messagePreview: preview,
+        createdAt: message.createdAt,
+      });
+    }
+  });
+
+  activities.sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
+  res.status(200).json({ activities: activities.slice(0, 100) });
 });
 
 const downloadChatAttachment = asyncHandler(async (req, res) => {
@@ -2308,6 +2409,7 @@ module.exports = {
   getAllMeetings,
   getMeetings,
   getMessages,
+  getChatActivity,
   handleQuickChatMessage,
   loadConversationForUser,
   markConversationSeen,

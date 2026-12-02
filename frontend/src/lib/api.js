@@ -1331,6 +1331,11 @@ export const fetchChatMessages = async ({ conversationId, before, limit = 30 }) 
   return response.data;
 };
 
+export const fetchChatActivity = async () => {
+  const response = await api.get("/chat/activity");
+  return response.data?.activities || [];
+};
+
 export const sendChatMessage = async (payload) => {
   const response = await api.post("/chat/messages", payload);
   return response.data?.message || response.data;

@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const { createRequire } = require("node:module");
 const { canRenameConversation } = require("../utils/chatRename");
+const { USER_ROLE_OPTIONS } = require("../utils/roles");
 const controllerRequire = createRequire(require.resolve("../controllers/chat.controller"));
 const ids = { chat: "aaaaaaaaaaaaaaaaaaaaaaaa", me: "bbbbbbbbbbbbbbbbbbbbbbbb", other: "cccccccccccccccccccccccc" };
 const user = { _id: ids.me, role: "Admin", workspaceId: "workspace-one", tenantId: "TENANT_001" };
@@ -53,19 +54,51 @@ const fixture = (channelType = "project") => {
   return { conversation, events, writes, load, invoke, fail: () => { fail = true; } };
 };
 
-test("rename capability respects roles, membership, workspace, tenant, direct chats and linked ownership", () => {
+test("rename capability allows every member role and preserves membership, workspace, tenant and direct-chat restrictions", () => {
   for (const type of ["project", "team", "custom"]) {
     const { conversation } = fixture(type);
-    assert.equal(canRenameConversation(conversation, user), true);
-    assert.equal(canRenameConversation(conversation, { ...user, role: "Manager" }), true);
-    assert.equal(canRenameConversation(conversation, { ...user, role: "Developer" }), type === "custom");
-    assert.equal(canRenameConversation(conversation, { ...user, role: "Team Lead" }), type === "custom");
+    conversation.createdBy = ids.other;
+    for (const role of USER_ROLE_OPTIONS) {
+      assert.equal(canRenameConversation(conversation, { ...user, role }), true, `${type}: ${role}`);
+      assert.equal(canRenameConversation(conversation, { ...user, role, _id: "outsider" }), false);
+      assert.equal(canRenameConversation(conversation, { ...user, role, tenantId: "TENANT_002" }), false);
+      assert.equal(canRenameConversation(conversation, { ...user, role, workspaceId: "another" }), false);
+    }
+    assert.equal(canRenameConversation(conversation, null), false);
+    assert.equal(canRenameConversation(conversation, { ...user, _id: undefined }), false);
     assert.equal(canRenameConversation(conversation, { ...user, _id: "outsider" }), false);
     assert.equal(canRenameConversation(conversation, { ...user, workspaceId: "another" }), false);
     assert.equal(canRenameConversation(conversation, { ...user, tenantId: "TENANT_002" }), false);
     assert.equal(canRenameConversation(conversation, { ...user, tenantId: "" }), false);
     assert.equal(canRenameConversation({ ...conversation, type: "direct" }, user), false);
   }
+});
+
+test("each existing member role can obtain canRename and save overrides in custom, project and team chats without being the creator", async () => {
+  for (const type of ["project", "team", "custom"]) {
+    for (const role of USER_ROLE_OPTIONS) {
+      const f = fixture(type);
+      const member = { ...user, role };
+      f.conversation.createdBy = ids.other;
+      f.conversation.participants[0] = member;
+      const capability = await f.load().serializeForTest(f.conversation, member);
+      assert.equal(capability.canRename, true, `${type}: ${role}`);
+      const result = await f.invoke({ user: member });
+      assert.equal(result.status, 200, `${type}: ${role}: ${result.error?.message}`);
+      assert.equal(result.error, undefined);
+      assert.equal(f.conversation.displayNameOverride, "Shared chat title");
+      assert.equal(f.conversation.name, "CMS-Inter");
+      assert.equal(f.events.length, 2);
+    }
+  }
+});
+
+test("rename authorization has no independent role gate once identity and membership are verified", async () => {
+  const f = fixture("project");
+  const member = { ...user, role: undefined };
+  f.conversation.participants[0] = member;
+  assert.equal((await f.load().serializeForTest(f.conversation, member)).canRename, true);
+  assert.equal((await f.invoke({ user: member })).status, 200);
 });
 
 test("project/team/custom renames persist overrides, preserve source names and notify every participant", async () => {
@@ -95,8 +128,6 @@ test("project/team/custom renames persist overrides, preserve source names and n
 test("rename endpoint rejects unauthorized, cross-scope and invalid input without writes or events", async () => {
   const requests = [
     [401, { user: null }],
-    [403, { user: { ...user, role: "Developer" } }],
-    [403, { user: { ...user, role: "Unknown" } }],
     [403, { user: { ...user, tenantId: "TENANT_002" } }],
     [403, { user: { ...user, tenantId: "" } }],
     [404, { user: { ...user, workspaceId: "another" } }],
@@ -114,6 +145,22 @@ test("rename endpoint rejects unauthorized, cross-scope and invalid input withou
   }
   const direct = fixture(); direct.conversation.type = "direct";
   assert.equal((await direct.invoke()).status, 403);
+  for (const role of USER_ROLE_OPTIONS) {
+    for (const type of ["custom", "project", "team"]) {
+      for (const invalidUser of [
+        { ...user, role, _id: ids.other.replaceAll("c", "d") },
+        { ...user, role, workspaceId: "another" },
+        { ...user, role, tenantId: "TENANT_002" },
+      ]) {
+        const f = fixture(type);
+        const result = await f.invoke({ user: invalidUser });
+        assert.ok([403, 404].includes(result.status), `${type}: ${role}`);
+        assert.ok(result.error);
+        assert.equal(f.writes.length, 0);
+        assert.equal(f.events.length, 0);
+      }
+    }
+  }
 });
 
 test("database failures retain the previous name and never emit success", async () => {

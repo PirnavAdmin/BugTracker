@@ -158,7 +158,7 @@ export default function LoginPage({ signup = false }) {
     <main
       data-theme="light"
       data-theme-lock="light"
-      className="auth-theme-lock relative min-h-screen overflow-hidden bg-[linear-gradient(135deg,#ede9fe_0%,#f5f7ff_42%,#e0f2fe_76%,#e0e7ff_100%)] px-5 py-4 text-slate-950"
+      className="auth-theme-lock relative flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(135deg,#ede9fe_0%,#f5f7ff_42%,#e0f2fe_76%,#e0e7ff_100%)] px-5 py-3 text-slate-950 lg:h-[100dvh] lg:min-h-0"
     >
       <div
         aria-hidden="true"
@@ -211,7 +211,7 @@ export default function LoginPage({ signup = false }) {
           <path d="M48 54v32M32 70h32" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
         </svg>
       </div>
-      <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between">
+      <header className="relative z-10 mx-auto flex w-full max-w-6xl shrink-0 items-center justify-between">
         <Link to="/">
           <img
             className="block h-[60px] w-[250px] max-w-full"
@@ -227,8 +227,8 @@ export default function LoginPage({ signup = false }) {
           />
         </Link>
       </header>
-      <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 py-6 lg:grid-cols-[1fr_430px] lg:py-8">
-        <section className="relative isolate hidden min-h-[28rem] lg:flex lg:flex-col lg:justify-center">
+      <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 py-4 lg:min-h-0 lg:grid-cols-[1fr_430px] lg:py-2">
+        <section className="relative isolate hidden min-h-[28rem] lg:flex lg:min-h-0 lg:flex-col lg:justify-center">
           <div className="relative z-10 max-w-[35rem]">
             <span className="inline-flex items-center rounded-full bg-white/85 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-violet-700 shadow-sm ring-1 ring-violet-200/70 backdrop-blur-sm">
               CureCode workspace

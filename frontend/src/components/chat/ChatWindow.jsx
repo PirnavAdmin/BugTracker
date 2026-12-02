@@ -152,6 +152,7 @@ const ChatWindow = memo(
     canScheduleMeetings,
     conversation,
     currentUser,
+    focusMessage,
     hasMore,
     isLoadingMessages,
     messages,
@@ -223,6 +224,16 @@ const ChatWindow = memo(
         }, 2200);
       }
     }, []);
+
+    useEffect(() => {
+      if (
+        focusMessage?.messageId &&
+        getId(focusMessage.conversationId) === conversationId &&
+        activeTab === "chat"
+      ) {
+        handleJumpToMessage(focusMessage.messageId);
+      }
+    }, [activeTab, conversationId, focusMessage?.id, focusMessage?.messageId, handleJumpToMessage, messages.length]);
 
     // Search matches within active messages
     const matchingMessageIds = useMemo(() => {
@@ -643,6 +654,7 @@ const ChatWindow = memo(
           <MessageInput
             conversationId={conversationId}
             currentUser={currentUser}
+            participants={conversation?.participants || []}
             onSend={onSend}
             replyingTo={replyingTo}
             onCancelReply={() => setReplyingTo(null)}
