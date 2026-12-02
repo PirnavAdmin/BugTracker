@@ -11,6 +11,7 @@ import {
   Camera,
   CameraOff,
   Hand,
+  LoaderCircle,
   Minus,
   Maximize2,
   MessageSquare,
@@ -21,6 +22,7 @@ import {
   PhoneOff,
   Send,
   UsersRound,
+  Video,
 } from "lucide-react";
 import UserAvatar from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
@@ -55,6 +57,96 @@ const getCandidateSummary = (candidate = {}) => {
 const isLiveTrack = (track) => track?.readyState === "live";
 const hasLiveTrack = (stream, kind) =>
   Boolean(stream?.getTracks().some((track) => track.kind === kind && isLiveTrack(track)));
+
+const MEDIA_PERMISSION_STORAGE_PREFIX = "curecode_call_media_granted_";
+
+const setStoredMediaPermission = (callType, granted) => {
+  if (typeof window === "undefined") return;
+  try {
+    const key = `${MEDIA_PERMISSION_STORAGE_PREFIX}${callType === "video" ? "video" : "audio"}`;
+    if (granted) {
+      window.localStorage.setItem(key, "1");
+      if (callType === "video") {
+        window.localStorage.setItem(`${MEDIA_PERMISSION_STORAGE_PREFIX}audio`, "1");
+      }
+    } else {
+      window.localStorage.removeItem(key);
+      if (callType !== "video") {
+        window.localStorage.removeItem(`${MEDIA_PERMISSION_STORAGE_PREFIX}video`);
+      }
+    }
+  } catch {
+    // Ignore storage quota or privacy mode errors.
+  }
+};
+
+const getStoredMediaPermission = (callType) => {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.localStorage.getItem(
+        `${MEDIA_PERMISSION_STORAGE_PREFIX}${callType === "video" ? "video" : "audio"}`
+      ) === "1"
+    );
+  } catch {
+    return false;
+  }
+};
+
+const queryBrowserMediaPermission = async (callType) => {
+  const needsVideo = callType === "video";
+
+  if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+    try {
+      const queries = [navigator.permissions.query({ name: "microphone" })];
+      if (needsVideo) {
+        queries.push(navigator.permissions.query({ name: "camera" }));
+      }
+      const statuses = await Promise.all(queries);
+      const states = statuses.map((status) => status?.state);
+
+      if (states.every((state) => state === "granted")) {
+        setStoredMediaPermission(callType, true);
+        return { granted: true, denied: false };
+      }
+
+      if (states.some((state) => state === "denied")) {
+        setStoredMediaPermission(callType, false);
+        return { granted: false, denied: true };
+      }
+
+      if (states.some((state) => state === "prompt")) {
+        setStoredMediaPermission(callType, false);
+        return { granted: false, denied: false };
+      }
+    } catch {
+      // Fallback for browsers that do not support microphone/camera permission queries.
+    }
+  }
+
+  if (typeof navigator !== "undefined" && navigator.mediaDevices?.enumerateDevices) {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const hasAudioLabel = devices.some(
+        (device) => device.kind === "audioinput" && Boolean(device.label)
+      );
+      const hasVideoLabel =
+        !needsVideo ||
+        devices.some((device) => device.kind === "videoinput" && Boolean(device.label));
+
+      if (hasAudioLabel && hasVideoLabel) {
+        return { granted: true, denied: false };
+      }
+    } catch {
+      // Ignore enumerateDevices errors.
+    }
+  }
+
+  return { granted: getStoredMediaPermission(callType), denied: false };
+};
+
+const isPermissionDeniedError = (err) =>
+  err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError";
 const getVideoSender = (peer) =>
   peer
     ?.getSenders?.()
@@ -446,6 +538,7 @@ export const CallProvider = ({ children }) => {
   const [callSidePanel, setCallSidePanel] = useState("");
   const [callChatDraft, setCallChatDraft] = useState("");
   const [callSetup, setCallSetup] = useState(null);
+  const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [peerStatuses, setPeerStatuses] = useState({});
   const peersRef = useRef(new Map());
   const pendingCandidatesRef = useRef(new Map());
@@ -458,6 +551,7 @@ export const CallProvider = ({ children }) => {
   const stopRingtoneRef = useRef(null);
   const activeCallRef = useRef(null);
   const callStartPendingRef = useRef(false);
+  const checkingPermissionRef = useRef(false);
   const screenRef = useRef(null);
   const callFrameRef = useRef(null);
   const stageRef = useRef(null);
@@ -879,9 +973,13 @@ export const CallProvider = ({ children }) => {
             : cameraTrackRef.current;
         setIsCameraOff(!needsVideo || !cameraTrackRef.current);
         setLocalStream(new MediaStream(mergedStream.getTracks().filter(isLiveTrack)));
+        setStoredMediaPermission(callType, true);
         return mergedStream;
       } catch (mediaError) {
         callLog("local media request failed", mediaError);
+        if (isPermissionDeniedError(mediaError)) {
+          setStoredMediaPermission(callType, false);
+        }
         setError(
           callType === "video"
             ? "Camera or microphone permission was denied."
@@ -1160,13 +1258,84 @@ export const CallProvider = ({ children }) => {
     [cleanupPeer, getMedia, negotiatePeer, token, updateRemoteStream]
   );
 
+  const launchCallWithSetup = useCallback(
+    async (setup, { openSetupOnPermissionError = false } = {}) => {
+      if (!setup) return false;
+      const { mode, callType, conversation, call, meetingId = "", notifyMessage = "" } = setup;
+
+      try {
+        setError("");
+        await getMedia(callType);
+
+        if (mode === "join") {
+          setCallSetup(null);
+          setActiveCall({ ...call, scope: "group", status: "lobby" });
+          getChatSocket(token)?.emit("call:join", { callId: call.callId });
+          return true;
+        }
+
+        const isGroup = conversation.type !== "direct";
+        const receiver = (conversation.participants || []).find(
+          (participant) => getId(participant) !== getId(user)
+        );
+        const socket = getChatSocket(token);
+        if (!socket?.connected) {
+          setError("Chat connection is unavailable. Reconnect and try the call again.");
+          return false;
+        }
+
+        callStartPendingRef.current = true;
+        setCallSetup(null);
+        socket.emit(
+          "call:start",
+          {
+            conversationId: getId(conversation),
+            receiverId: isGroup ? undefined : getId(receiver),
+            callType,
+            meetingId: String(meetingId || ""),
+            notifyMessage: String(notifyMessage || ""),
+          },
+          (response) => {
+            callStartPendingRef.current = false;
+            if (!response?.ok) {
+              stopStreams();
+              setError(response?.error || "Unable to start call.");
+            }
+          }
+        );
+        return true;
+      } catch (mediaError) {
+        if (isPermissionDeniedError(mediaError)) {
+          setError("");
+          if (openSetupOnPermissionError) {
+            setCallSetup({ ...setup, permissionState: "denied" });
+          } else {
+            setCallSetup((current) =>
+              current
+                ? { ...current, permissionState: "denied" }
+                : { ...setup, permissionState: "denied" }
+            );
+          }
+        }
+        return false;
+      }
+    },
+    [getMedia, stopStreams, token, user]
+  );
+
   const startCall = useCallback(
     async ({ conversation, callType, meetingId = "", notifyMessage = "" }) => {
       if (!conversation) {
         return;
       }
 
-      if (callStartPendingRef.current || activeCallRef.current || incomingCall || callSetup) {
+      if (
+        checkingPermissionRef.current ||
+        callStartPendingRef.current ||
+        activeCallRef.current ||
+        incomingCall ||
+        callSetup
+      ) {
         callLog("ignoring duplicate call start while another call is active", {
           pending: callStartPendingRef.current,
           activeCallId: activeCallRef.current?.callId || null,
@@ -1185,72 +1354,68 @@ export const CallProvider = ({ children }) => {
         return;
       }
 
-      setError("");
-      setIsCameraOff(callType !== "video");
-      setCallSetup({ mode: "start", conversation, callType, meetingId, notifyMessage });
+      checkingPermissionRef.current = true;
+      try {
+        setError("");
+        setIsCameraOff(callType !== "video");
+        const setupPayload = { mode: "start", conversation, callType, meetingId, notifyMessage };
+        const permission = await queryBrowserMediaPermission(callType);
+
+        if (permission.granted) {
+          await launchCallWithSetup(setupPayload, { openSetupOnPermissionError: true });
+          return;
+        }
+
+        setCallSetup({
+          ...setupPayload,
+          permissionState: permission.denied ? "denied" : "prompt",
+        });
+      } finally {
+        checkingPermissionRef.current = false;
+      }
     },
-    [callSetup, incomingCall, user]
+    [callSetup, incomingCall, launchCallWithSetup, user]
   );
 
   const joinCall = useCallback(
     async (call) => {
-      if (!call?.callId) {
+      if (!call?.callId || checkingPermissionRef.current || callSetup) {
         return;
       }
 
-      setError("");
-      setIsCameraOff((call.callType || "audio") !== "video");
-      setCallSetup({ mode: "join", call, callType: call.callType || "audio" });
+      checkingPermissionRef.current = true;
+      try {
+        setError("");
+        const callType = call.callType || "audio";
+        setIsCameraOff(callType !== "video");
+        const setupPayload = { mode: "join", call, callType };
+        const permission = await queryBrowserMediaPermission(callType);
+
+        if (permission.granted) {
+          await launchCallWithSetup(setupPayload, { openSetupOnPermissionError: true });
+          return;
+        }
+
+        setCallSetup({
+          ...setupPayload,
+          permissionState: permission.denied ? "denied" : "prompt",
+        });
+      } finally {
+        checkingPermissionRef.current = false;
+      }
     },
-    []
+    [callSetup, launchCallWithSetup]
   );
 
   const confirmCallSetup = useCallback(async () => {
-    if (!callSetup) return;
-    const { mode, callType, conversation, call, meetingId = "", notifyMessage = "" } = callSetup;
+    if (!callSetup || isRequestingPermission) return;
+    setIsRequestingPermission(true);
     try {
-      setError("");
-      const mediaType =
-        callType === "video" && isCameraOff && hasLiveTrack(localStreamRef.current, "audio")
-          ? "audio"
-          : callType;
-      await getMedia(mediaType);
-      if (mode === "join") {
-        setCallSetup(null);
-        setActiveCall({ ...call, scope: "group", status: "lobby" });
-        getChatSocket(token)?.emit("call:join", { callId: call.callId });
-        return;
-      }
-
-      const isGroup = conversation.type !== "direct";
-      const receiver = (conversation.participants || []).find(
-        (participant) => getId(participant) !== getId(user)
-      );
-      const socket = getChatSocket(token);
-      if (!socket?.connected) {
-        setError("Chat connection is unavailable. Reconnect and try the call again.");
-        return;
-      }
-
-      callStartPendingRef.current = true;
-      setCallSetup(null);
-      socket.emit("call:start", {
-        conversationId: getId(conversation),
-        receiverId: isGroup ? undefined : getId(receiver),
-        callType,
-        meetingId: String(meetingId || ""),
-        notifyMessage: String(notifyMessage || ""),
-      }, (response) => {
-        callStartPendingRef.current = false;
-        if (!response?.ok) {
-          stopStreams();
-          setError(response?.error || "Unable to start call.");
-        }
-      });
-    } catch {
-      // Leave the setup panel open so media permissions can be retried.
+      await launchCallWithSetup(callSetup);
+    } finally {
+      setIsRequestingPermission(false);
     }
-  }, [callSetup, getMedia, isCameraOff, stopStreams, token, user]);
+  }, [callSetup, isRequestingPermission, launchCallWithSetup]);
 
   const acceptCall = useCallback(async () => {
     if (!incomingCall) {
@@ -2298,39 +2463,125 @@ export const CallProvider = ({ children }) => {
           </div>
         </div>
       ) : null}
-      {callSetup ? (
-        <div className="fixed inset-0 z-[78] flex items-center justify-center bg-slate-950/70 p-3 backdrop-blur-sm">
-          <section className="w-full max-w-xl overflow-hidden rounded-[28px] border border-slate-200 bg-white text-slate-950 shadow-2xl">
-            <div className="border-b border-slate-200 px-5 py-4 sm:px-6">
-              <h2 className="text-lg font-extrabold">{callSetup.mode === "start" ? "Start meeting" : "Join meeting"}</h2>
-              <p className="mt-1 text-sm text-slate-500">Review your camera and microphone. Your browser will request permission if needed.</p>
-            </div>
-            <div className="grid gap-4 p-5 sm:grid-cols-[minmax(0,1fr)_180px] sm:p-6">
-              <div className="relative min-h-[210px] overflow-hidden rounded-2xl bg-slate-900">
-                <LocalVideo stream={localStream} user={user} showVideo={Boolean(callSetup.callType === "video" && localStream && !isCameraOff)} />
-                {!localStream ? <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm font-medium text-white/70">Enable your devices to preview before joining.</div> : null}
+      {callSetup ? (() => {
+        const isMeetingSetup = Boolean(callSetup.meetingId || callSetup.call?.meetingId);
+        const isVideoSetup = callSetup.callType === "video";
+        const isJoinSetup = callSetup.mode === "join";
+        const isPermissionDenied = callSetup.permissionState === "denied";
+
+        const setupTitle = isJoinSetup
+          ? isMeetingSetup
+            ? "Join meeting"
+            : isVideoSetup
+            ? "Join video call"
+            : "Join audio call"
+          : isMeetingSetup
+          ? "Start meeting"
+          : isVideoSetup
+          ? "Start video call"
+          : "Start audio call";
+
+        const setupDescription = isPermissionDenied
+          ? isVideoSetup
+            ? "Camera or microphone access is blocked. Allow permissions in your browser address bar, then try again."
+            : "Microphone access is blocked. Allow permission in your browser address bar, then try again."
+          : isVideoSetup
+          ? "Allow camera and microphone access to start calling. Once permitted, future calls connect directly."
+          : "Allow microphone access to start calling. Once permitted, future calls connect directly.";
+
+        const primaryLabel = isRequestingPermission
+          ? "Connecting..."
+          : isPermissionDenied
+          ? isJoinSetup
+            ? "Retry & Join"
+            : isMeetingSetup
+            ? "Retry & Start"
+            : "Retry & Start call"
+          : isJoinSetup
+          ? isMeetingSetup
+            ? "Allow & Join"
+            : "Allow & Join call"
+          : isMeetingSetup
+          ? "Allow & Start meeting"
+          : "Allow & Start call";
+
+        return (
+          <div className="fixed inset-0 z-[78] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="call-permission-title"
+              className="w-full max-w-[420px] overflow-hidden rounded-[28px] border border-slate-200/90 bg-white p-6 text-center text-slate-950 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 sm:p-7"
+            >
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-blue-50/90 ring-8 ring-blue-50/50 dark:bg-blue-950/50 dark:ring-blue-950/30">
+                <div className="flex h-14 w-14 items-center justify-center gap-1.5 rounded-full bg-gradient-to-br from-blue-500/15 to-blue-600/20 text-blue-600 shadow-inner dark:text-blue-400">
+                  {isVideoSetup ? (
+                    <Video className="h-6 w-6" />
+                  ) : (
+                    <>
+                      <Mic className="h-5 w-5" />
+                      <Phone className="h-4 w-4" />
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-col justify-center gap-3">
-                <Button type="button" variant="outline" onClick={() => getMedia(callSetup.callType).catch(() => {})}>
-                  {localStream ? "Devices ready" : "Enable devices"}
-                </Button>
-                <Button type="button" variant="outline" onClick={toggleMute} disabled={!localStream}>
-                  {isMuted ? "Turn microphone on" : "Mute microphone"}
-                </Button>
-                {callSetup.callType === "video" ? (
-                  <Button type="button" variant="outline" onClick={toggleCamera} disabled={!localStream}>
-                    {isCameraOff ? "Turn camera on" : "Turn camera off"}
-                  </Button>
-                ) : null}
+
+              <h2 id="call-permission-title" className="mt-5 text-xl font-extrabold tracking-tight">
+                {setupTitle}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                {setupDescription}
+              </p>
+
+              <div className="mt-4 flex justify-center">
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold",
+                    isPermissionDenied
+                      ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                      : "border-amber-200/80 bg-amber-50/90 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+                  )}
+                >
+                  {isPermissionDenied
+                    ? "Browser permission blocked"
+                    : "One-time browser permission"}
+                </span>
               </div>
-            </div>
-            <div className="flex flex-col-reverse gap-2 border-t border-slate-200 p-4 sm:flex-row sm:justify-end sm:px-6">
-              <Button type="button" variant="outline" onClick={() => { setCallSetup(null); stopStreams(); }}>Cancel</Button>
-              <Button type="button" onClick={confirmCallSetup}>{callSetup.mode === "start" ? "Start meeting" : "Join now"}</Button>
-            </div>
-          </section>
-        </div>
-      ) : null}
+
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-xl font-semibold"
+                  disabled={isRequestingPermission}
+                  onClick={() => {
+                    setCallSetup(null);
+                    setError("");
+                    stopStreams();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  className="h-10 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 font-semibold text-white shadow-sm hover:from-blue-600 hover:to-blue-700"
+                  disabled={isRequestingPermission}
+                  onClick={confirmCallSetup}
+                >
+                  {isRequestingPermission ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : isVideoSetup ? (
+                    <Video className="h-4 w-4" />
+                  ) : (
+                    <Phone className="h-4 w-4" />
+                  )}
+                  <span>{primaryLabel}</span>
+                </Button>
+              </div>
+            </section>
+          </div>
+        );
+      })() : null}
       {activeCall && !isMinimized ? (
         <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/88 p-2 text-white backdrop-blur-sm sm:p-3">
           <div

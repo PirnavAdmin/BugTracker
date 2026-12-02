@@ -15,7 +15,6 @@ import {
   Shield,
   Calendar,
   ArrowRight,
-  Edit2,
   Download,
   FileText,
   Camera,
@@ -217,14 +216,6 @@ const ProfilePage = () => {
                 </div>
               )}
             </div>
-
-            <Button
-              onClick={() => setIsEditing(!isEditing)}
-              className="gap-2 bg-blue-600 hover:bg-blue-700"
-            >
-              <Edit2 className="h-4 w-4" />
-              {isEditing ? "Cancel" : "Edit Profile"}
-            </Button>
           </div>
         </div>
 
