@@ -131,6 +131,8 @@ const ChatHeader = memo(
       }
     };
     const [isParticipantsOpen, setIsParticipantsOpen] = useState(false);
+    const [isMeetMenuOpen, setIsMeetMenuOpen] = useState(false);
+    const meetTriggerRef = useRef(null);
     const [participantQuery, setParticipantQuery] = useState("");
     const [participantResults, setParticipantResults] = useState([]);
     const [selectedParticipantIds, setSelectedParticipantIds] = useState([]);
@@ -440,47 +442,48 @@ const ChatHeader = memo(
         </nav>
 
         <div className="relative flex shrink-0 items-center gap-2">
-          {conversation?.type !== "direct" && activeChannelCall && !activeCall ? (
+          <div className="relative flex shrink-0 items-center">
             <Button
               type="button"
               size="sm"
-              className="bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm hover:from-blue-600 hover:to-blue-700"
-              onClick={() => joinCall(activeChannelCall)}
+              className="rounded-r-none bg-blue-600 text-white hover:bg-blue-700"
+              onClick={() => activeChannelCall && !activeCall
+                ? joinCall(activeChannelCall)
+                : startCall({ conversation, callType: "video" })}
+              disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : (activeChannelCall ? !activeCall : isGroupCallAvailable))}
+              title={activeChannelCall && !activeCall ? "Join meeting" : "Meet now"}
             >
-              <Phone className="h-4 w-4" />
-              Join
+              <Video className="h-4 w-4" />
+              <span className="hidden sm:inline">{activeChannelCall && !activeCall ? "Join" : "Meet now"}</span>
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              className="h-9 w-8 rounded-l-none border-l border-blue-500 bg-blue-600 text-white hover:bg-blue-700"
+              ref={meetTriggerRef}
+              aria-label="Choose call type"
+              aria-expanded={isMeetMenuOpen}
+              onClick={() => setIsMeetMenuOpen((open) => !open)}
+            >
+              <ChevronDown className="h-4 w-4" />
+            </Button>
+            {isMeetMenuOpen ? (
+              <ChatActionsMenu triggerRef={meetTriggerRef} onClose={() => setIsMeetMenuOpen(false)}>
+                <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : isGroupCallAvailable)} onClick={() => { setIsMeetMenuOpen(false); startCall({ conversation, callType: "audio" }); }}>
+                  <Phone className="h-4 w-4" /> Audio call
+                </button>
+                <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : isGroupCallAvailable)} onClick={() => { setIsMeetMenuOpen(false); startCall({ conversation, callType: "video" }); }}>
+                  <Video className="h-4 w-4" /> Video call
+                </button>
+              </ChatActionsMenu>
+            ) : null}
+          </div>
+
+          {conversation?.type !== "direct" ? (
+            <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-2xl border border-white/70 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900" onClick={() => setIsParticipantsOpen(true)} title="View and add participants" aria-label="View and add participants">
+              <UsersRound className="h-5 w-5" />
             </Button>
           ) : null}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
-              conversation?.type !== "direct" && "hidden sm:inline-flex"
-            )}
-            onClick={() => startCall({ conversation, callType: "audio" })}
-            disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : isGroupCallAvailable)}
-            title="Start audio call"
-            aria-label="Start audio call"
-          >
-            <Phone className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
-              conversation?.type !== "direct" && "hidden sm:inline-flex"
-            )}
-            onClick={() => startCall({ conversation, callType: "video" })}
-            disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : isGroupCallAvailable)}
-            title="Start video call"
-            aria-label="Start video call"
-          >
-            <Video className="h-4 w-4" />
-          </Button>
 
           {isSearchOpen ? (
             <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100/90 px-2.5 py-1 dark:border-slate-800 dark:bg-slate-900 sm:gap-2">
@@ -652,16 +655,6 @@ const ChatHeader = memo(
           </Dialog>
           {conversation?.type !== "direct" ? (
             <Dialog open={isParticipantsOpen} onOpenChange={setIsParticipantsOpen}>
-              <DialogTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="hidden shrink-0 rounded-2xl border border-white/70 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900 sm:inline-flex"
-                >
-                  <UsersRound className="h-5 w-5" />
-                </Button>
-              </DialogTrigger>
               <DialogContent className="max-w-lg">
                 <DialogHeader>
                   <DialogTitle>{title} participants</DialogTitle>
