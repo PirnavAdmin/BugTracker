@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -151,6 +151,35 @@ export default function LoginPage({ signup = false }) {
     setEmailError("");
     if (form.password && (mode !== "signup" || form.name.trim().length >= 2)) auth.mutate();
   };
+  const bugRef = useRef(null);
+  const [bugBubble, setBugBubble] = useState(null);
+
+  const handleBugMouseEnter = () => {
+    const bugEl = bugRef.current;
+    if (!bugEl) return;
+    const rect = bugEl.getBoundingClientRect();
+    const bubbleWidth = Math.min(228, window.innerWidth - 24);
+    const bubbleHeight = 42;
+    const margin = 12;
+    const bugCenterX = rect.left + rect.width / 2;
+
+    const left = Math.max(
+      margin,
+      Math.min(bugCenterX - bubbleWidth / 2, window.innerWidth - bubbleWidth - margin)
+    );
+    const arrowLeft = Math.max(18, Math.min(bugCenterX - left, bubbleWidth - 18));
+    const placeBelow = rect.top < bubbleHeight + 22;
+    const top = placeBelow
+      ? Math.min(rect.bottom + 12, window.innerHeight - bubbleHeight - margin)
+      : Math.max(margin, rect.top - bubbleHeight - 12);
+
+    setBugBubble({ top, left, width: bubbleWidth, arrowLeft, placeBelow });
+  };
+
+  const handleBugMouseLeave = () => {
+    setBugBubble(null);
+  };
+
   const field =
     "h-12 w-full rounded-lg border border-slate-300 bg-white px-4 text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-violet-600 focus:ring-4 focus:ring-violet-100";
 
@@ -172,7 +201,13 @@ export default function LoginPage({ signup = false }) {
         aria-hidden="true"
         className="pointer-events-none absolute -right-24 top-1/4 h-[32rem] w-[30rem] rounded-full bg-indigo-300/25 blur-3xl"
       />
-      <div className="cc-roam" aria-hidden="true">
+      <div
+        ref={bugRef}
+        className="cc-roam"
+        aria-hidden="true"
+        onMouseEnter={handleBugMouseEnter}
+        onMouseLeave={handleBugMouseLeave}
+      >
         <svg width="88" height="103" viewBox="0 0 96 112">
           <defs>
             <linearGradient id="cc-roam-rb" x1="0" y1="0" x2="1" y2="1">
@@ -211,6 +246,28 @@ export default function LoginPage({ signup = false }) {
           <path d="M48 54v32M32 70h32" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
         </svg>
       </div>
+      {bugBubble ? (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "fixed",
+            top: `${bugBubble.top}px`,
+            left: `${bugBubble.left}px`,
+            width: `${bugBubble.width}px`,
+          }}
+          className="pointer-events-none z-30 rounded-2xl border border-indigo-200/90 bg-white/95 px-3.5 py-2 text-center text-[13px] font-semibold leading-snug text-slate-900 shadow-[0_14px_34px_-10px_rgba(79,70,229,0.28)] backdrop-blur-sm"
+        >
+          <span>Hey, you picked wrong bug!</span>
+          <span
+            style={{ left: `${bugBubble.arrowLeft}px` }}
+            className={`absolute h-3 w-3 -translate-x-1/2 rotate-45 border-indigo-200/90 bg-white/95 ${
+              bugBubble.placeBelow
+                ? "-top-[7px] border-l border-t"
+                : "-bottom-[7px] border-r border-b"
+            }`}
+          />
+        </div>
+      ) : null}
       <header className="relative z-10 mx-auto flex w-full max-w-6xl shrink-0 items-center justify-between">
         <Link to="/">
           <img
@@ -230,10 +287,7 @@ export default function LoginPage({ signup = false }) {
       <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 py-4 lg:min-h-0 lg:grid-cols-[1fr_430px] lg:py-2">
         <section className="relative isolate hidden min-h-[28rem] lg:flex lg:min-h-0 lg:flex-col lg:justify-center">
           <div className="relative z-10 max-w-[35rem]">
-            <span className="inline-flex items-center rounded-full bg-white/85 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-violet-700 shadow-sm ring-1 ring-violet-200/70 backdrop-blur-sm">
-              CureCode workspace
-            </span>
-            <h1 className="mt-5 text-[2.75rem] font-black leading-[1.08] tracking-tight text-slate-950 xl:text-[3.25rem]">
+            <h1 className="text-[2.75rem] font-black leading-[1.08] tracking-tight text-slate-950 xl:text-[3.25rem]">
               Work with clarity.{" "}
               <span className="block bg-gradient-to-r from-violet-600 via-indigo-600 to-blue-600 bg-clip-text text-transparent">
                 Deliver with confidence.
