@@ -610,7 +610,7 @@ const DeveloperBugBoardPage = () => {
             ))}
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
+          <div className={`grid gap-3 md:grid-cols-2 ${isTeamProgressView ? "xl:grid-cols-8 2xl:grid-cols-8" : "xl:grid-cols-7 2xl:grid-cols-7"}`}>
             <label className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input

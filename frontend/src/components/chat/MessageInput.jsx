@@ -73,6 +73,7 @@ const MessageInput = memo(
   ({
     conversationId,
     currentUser,
+    participants = [],
     editingMessage,
     onCancelEdit,
     onCancelReply,
@@ -275,22 +276,36 @@ const MessageInput = memo(
         return;
       }
 
-      const metadata = replyingTo
-        ? {
+      const mentionedUserIds = participants
+        .filter((participant) => {
+          const participantId = String(participant?._id || participant?.id || "");
+          const participantName = String(participant?.name || "").trim();
+          if (!participantId || participantId === String(currentUser?._id || currentUser?.id || "") || !participantName) {
+            return false;
+          }
+          const escapedName = participantName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          return new RegExp(`(?:^|\\s)@${escapedName}(?=$|[\\s.,!?])`, "i").test(message);
+        })
+        .map((participant) => String(participant._id || participant.id));
+      const metadata = {
+        ...(replyingTo
+          ? {
             replyTo: {
               id: replyingTo._id,
               senderName: replyingTo.senderName,
               text: replyingTo.text,
             },
           }
-        : null;
+          : {}),
+        ...(mentionedUserIds.length ? { mentions: mentionedUserIds } : {}),
+      };
 
       onSend({
         conversationId,
         message,
         attachments: uploadedAttachments,
         currentUser,
-        metadata,
+        metadata: Object.keys(metadata).length ? metadata : null,
       });
 
       attachments.forEach((attachment) => {

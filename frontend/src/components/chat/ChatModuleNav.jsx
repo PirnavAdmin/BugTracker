@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  Bell,
   MessageCircle,
   Star,
 } from "lucide-react";
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
 const MODULES = [
   { id: "chats", label: "Chats", icon: MessageCircle },
   { id: "meetings", label: "Meetings", icon: CalendarDays },
+  { id: "activity", label: "Activity", icon: Bell },
   { id: "starred", label: "Starred", icon: Star },
 ];
 
