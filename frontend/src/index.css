@@ -2258,3 +2258,58 @@ html.dark:not([data-theme="light"]) body {
     height: auto !important;
   }
 }
+
+/* Animated roaming CureCode bug on login landing page */
+.cc-roam {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  width: 88px;
+  height: 103px;
+  left: 4%;
+  top: 90%;
+  animation: cc-walk 60s linear infinite;
+  filter: drop-shadow(0 8px 6px rgba(30, 20, 90, 0.3));
+}
+
+@keyframes cc-walk {
+  0.00% { left: 4%; top: 90%; transform: translate(-50%, -50%) rotate(97deg); }
+  6.23% { left: 25%; top: 94%; transform: translate(-50%, -50%) rotate(81deg); }
+  13.67% { left: 50%; top: 88%; transform: translate(-50%, -50%) rotate(100deg); }
+  21.14% { left: 75%; top: 95%; transform: translate(-50%, -50%) rotate(75deg); }
+  27.54% { left: 96%; top: 86%; transform: translate(-50%, -50%) rotate(4deg); }
+  32.34% { left: 97%; top: 60%; transform: translate(-50%, -50%) rotate(-6deg); }
+  37.89% { left: 95%; top: 30%; transform: translate(-50%, -50%) rotate(12deg); }
+  42.03% { left: 98%; top: 8%; transform: translate(-50%, -50%) rotate(-87deg); }
+  48.81% { left: 75%; top: 6%; transform: translate(-50%, -50%) rotate(-99deg); }
+  55.67% { left: 52%; top: 12%; transform: translate(-50%, -50%) rotate(-73deg); }
+  59.99% { left: 38%; top: 5%; transform: translate(-50%, -50%) rotate(-207deg); }
+  65.16% { left: 46%; top: 30%; transform: translate(-50%, -50%) rotate(-156deg); }
+  69.58% { left: 40%; top: 52%; transform: translate(-50%, -50%) rotate(-131deg); }
+  73.49% { left: 30%; top: 66%; transform: translate(-50%, -50%) rotate(-78deg); }
+  78.90% { left: 12%; top: 60%; transform: translate(-50%, -50%) rotate(-36deg); }
+  83.44% { left: 3%; top: 40%; transform: translate(-50%, -50%) rotate(0deg); }
+  87.12% { left: 3%; top: 20%; transform: translate(-50%, -50%) rotate(179deg); }
+  100.00% { left: 4%; top: 90%; transform: translate(-50%, -50%) rotate(179deg); }
+}
+
+.cc-la {
+  animation: cc-step 0.24s ease-in-out infinite alternate;
+}
+
+.cc-lb {
+  animation: cc-step 0.24s ease-in-out infinite alternate-reverse;
+}
+
+@keyframes cc-step {
+  from { transform: translateY(-4px); }
+  to { transform: translateY(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-roam,
+  .cc-la,
+  .cc-lb {
+    animation: none;
+  }
+}

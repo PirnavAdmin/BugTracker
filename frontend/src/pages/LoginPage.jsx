@@ -155,8 +155,63 @@ export default function LoginPage({ signup = false }) {
     "h-12 w-full rounded-lg border border-slate-300 bg-white px-4 text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-violet-600 focus:ring-4 focus:ring-violet-100";
 
   return (
-    <main data-theme="light" data-theme-lock="light" className="auth-theme-lock min-h-screen bg-[radial-gradient(circle_at_15%_20%,rgba(124,58,237,.12),transparent_30%),radial-gradient(circle_at_85%_80%,rgba(37,99,235,.1),transparent_30%),#f8fafc] px-5 py-3 text-slate-950">
-      <header className="mx-auto flex max-w-6xl items-center justify-between">
+    <main
+      data-theme="light"
+      data-theme-lock="light"
+      className="auth-theme-lock relative min-h-screen overflow-hidden bg-[linear-gradient(135deg,#ede9fe_0%,#f5f7ff_42%,#e0f2fe_76%,#e0e7ff_100%)] px-5 py-4 text-slate-950"
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-28 -top-28 h-[32rem] w-[32rem] rounded-full bg-violet-400/25 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-32 left-1/3 h-[30rem] w-[34rem] rounded-full bg-sky-300/30 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-24 top-1/4 h-[32rem] w-[30rem] rounded-full bg-indigo-300/25 blur-3xl"
+      />
+      <div className="cc-roam" aria-hidden="true">
+        <svg width="88" height="103" viewBox="0 0 96 112">
+          <defs>
+            <linearGradient id="cc-roam-rb" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#8B5CF6" />
+              <stop offset="1" stopColor="#2563EB" />
+            </linearGradient>
+          </defs>
+          <g className="cc-la" fill="none" strokeLinecap="round">
+            <path d="M31 52 Q14 46 7 38" stroke="#FFFFFF" strokeWidth="6.5" />
+            <path d="M31 82 Q16 90 10 100" stroke="#FFFFFF" strokeWidth="6.5" />
+            <path d="M65 68 Q82 68 89 70" stroke="#FFFFFF" strokeWidth="6.5" />
+            <path d="M31 52 Q14 46 7 38" stroke="#5B3FD6" strokeWidth="3.6" />
+            <path d="M31 82 Q16 90 10 100" stroke="#5B3FD6" strokeWidth="3.6" />
+            <path d="M65 68 Q82 68 89 70" stroke="#5B3FD6" strokeWidth="3.6" />
+          </g>
+          <g className="cc-lb" fill="none" strokeLinecap="round">
+            <path d="M31 68 Q14 68 7 70" stroke="#FFFFFF" strokeWidth="6.5" />
+            <path d="M65 52 Q82 46 89 38" stroke="#FFFFFF" strokeWidth="6.5" />
+            <path d="M65 82 Q80 90 86 100" stroke="#FFFFFF" strokeWidth="6.5" />
+            <path d="M31 68 Q14 68 7 70" stroke="#5B3FD6" strokeWidth="3.6" />
+            <path d="M65 52 Q82 46 89 38" stroke="#5B3FD6" strokeWidth="3.6" />
+            <path d="M65 82 Q80 90 86 100" stroke="#5B3FD6" strokeWidth="3.6" />
+          </g>
+          <g fill="none" strokeLinecap="round">
+            <path d="M41 16 Q34 8 28 7" stroke="#fff" strokeWidth="6" />
+            <path d="M55 16 Q62 8 68 7" stroke="#fff" strokeWidth="6" />
+            <path d="M41 16 Q34 8 28 7" stroke="#5B3FD6" strokeWidth="3.2" />
+            <path d="M55 16 Q62 8 68 7" stroke="#5B3FD6" strokeWidth="3.2" />
+          </g>
+          <circle cx="26" cy="6" r="5" fill="#fff" />
+          <circle cx="26" cy="6" r="3" fill="none" stroke="#2563EB" strokeWidth="2.4" />
+          <circle cx="70" cy="6" r="5" fill="#fff" />
+          <circle cx="70" cy="6" r="3" fill="none" stroke="#2563EB" strokeWidth="2.4" />
+          <ellipse cx="48" cy="68" rx="28" ry="34" fill="url(#cc-roam-rb)" stroke="#fff" strokeWidth="2.5" />
+          <circle cx="48" cy="31" r="16" fill="url(#cc-roam-rb)" stroke="#fff" strokeWidth="2.5" />
+          <path d="M48 54v32M32 70h32" stroke="#fff" strokeWidth="9" strokeLinecap="round" />
+        </svg>
+      </div>
+      <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between">
         <Link to="/">
           <img
             className="block h-[60px] w-[250px] max-w-full"
@@ -172,29 +227,58 @@ export default function LoginPage({ signup = false }) {
           />
         </Link>
       </header>
-      <div className="mx-auto grid max-w-5xl items-center gap-10 py-6 lg:grid-cols-[1fr_430px] lg:py-4">
-        <section className="relative isolate hidden min-h-[26rem] overflow-hidden lg:flex lg:flex-col lg:justify-center">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute left-[53%] top-1/2 h-[34rem] w-[28rem] max-w-[92%] -translate-x-1/2 -translate-y-1/2 overflow-hidden opacity-[0.14]"
-          >
-            <img
-              className="absolute left-0 top-1/2 h-full w-auto max-w-none -translate-y-1/2 select-none"
-              src={pirnavLogo}
-              alt=""
-            />
-          </div>
-          <div className="relative z-10 max-w-[34rem]">
-            <p className="text-sm font-bold uppercase tracking-widest text-violet-700">
+      <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 py-6 lg:grid-cols-[1fr_430px] lg:py-8">
+        <section className="relative isolate hidden min-h-[28rem] lg:flex lg:flex-col lg:justify-center">
+          <div className="relative z-10 max-w-[35rem]">
+            <span className="inline-flex items-center rounded-full bg-white/85 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-violet-700 shadow-sm ring-1 ring-violet-200/70 backdrop-blur-sm">
               CureCode workspace
-            </p>
-            <h1 className="mt-4 text-5xl font-black leading-tight">
+            </span>
+            <h1 className="mt-5 text-[2.75rem] font-black leading-[1.08] tracking-tight text-slate-950 xl:text-[3.25rem]">
               Work with clarity.{" "}
-              <span className="text-violet-700">Deliver with confidence.</span>
+              <span className="block bg-gradient-to-r from-violet-600 via-indigo-600 to-blue-600 bg-clip-text text-transparent">
+                Deliver with confidence.
+              </span>
             </h1>
-            <p className="mt-5 max-w-md text-lg leading-8 text-slate-600">
+            <p className="mt-5 max-w-md text-[17px] leading-relaxed text-slate-600">
               A focused workspace for development, QA, project management and collaboration.
             </p>
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              {["Track bugs", "Assign & triage", "Ship faster"].map((label) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-2 rounded-full bg-white/85 px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm ring-1 ring-slate-200/70 backdrop-blur-sm"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-violet-600" aria-hidden="true" />
+                  {label}
+                </span>
+              ))}
+            </div>
+            <div className="mt-9 flex flex-wrap items-start gap-5">
+              <div className="w-[225px] -rotate-2 rounded-2xl bg-white/95 p-4 shadow-[0_14px_34px_-10px_rgba(99,102,241,0.18)] ring-1 ring-slate-200/70 backdrop-blur-sm">
+                <div className="flex items-center justify-between text-[11px] font-semibold">
+                  <span className="text-slate-400">CC-142</span>
+                  <span className="text-violet-600">In progress</span>
+                </div>
+                <p className="mt-2 text-[13.5px] font-bold text-slate-900">
+                  Login fails on Safari
+                </p>
+                <span className="mt-2.5 inline-block rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600">
+                  High
+                </span>
+              </div>
+              <div className="mt-4 w-[235px] rotate-2 rounded-2xl bg-white/95 p-4 shadow-[0_14px_34px_-10px_rgba(59,130,246,0.18)] ring-1 ring-slate-200/70 backdrop-blur-sm">
+                <div className="flex items-center justify-between text-[11px] font-semibold">
+                  <span className="text-slate-400">CC-157</span>
+                  <span className="text-emerald-600">Resolved</span>
+                </div>
+                <p className="mt-2 text-[13.5px] font-bold text-slate-900">
+                  Null pointer in checkout
+                </p>
+                <span className="mt-2.5 inline-block rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600">
+                  Critical
+                </span>
+              </div>
+            </div>
           </div>
         </section>
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-8">
