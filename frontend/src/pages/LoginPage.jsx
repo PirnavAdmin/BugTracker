@@ -177,6 +177,10 @@ export default function LoginPage({ signup = false }) {
           <div
             aria-hidden="true"
             className="pointer-events-none absolute left-[53%] top-1/2 h-[34rem] w-[28rem] max-w-[92%] -translate-x-1/2 -translate-y-1/2 overflow-hidden opacity-[0.14]"
+            style={{
+              maskImage: "linear-gradient(to right, #000 0%, #000 78%, transparent 100%)",
+              WebkitMaskImage: "linear-gradient(to right, #000 0%, #000 78%, transparent 100%)",
+            }}
           >
             <img
               className="absolute left-0 top-1/2 h-full w-auto max-w-none -translate-y-1/2 select-none"
