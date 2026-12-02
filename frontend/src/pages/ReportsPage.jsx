@@ -116,6 +116,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import ToastNotice from "@/components/shared/ToastNotice";
+import ReportTrendInteraction from "@/components/analytics/ReportTrendInteraction";
 import pirnavLogo from "@/assets/pirnav-logo.png";
 import { getBugColumnKey, TESTER_BUG_COLUMNS } from "@/components/bugs/bugBoardConfig";
 import { Input } from "@/components/ui/input";
@@ -4940,45 +4941,58 @@ const JiraChartSvg = ({ children, data, max }) => {
   );
 };
 
-const JiraLineChart = ({ data = [], lines = [{ key: "completed", color: "#2563eb" }], onDrill }) => {
+const JiraLineChart = ({ data = [], lines = [{ key: "completed", color: "#2563eb" }], onDrill, interactive = false, chartLabel }) => {
   const max = getChartMax(data, lines.map((line) => line.key));
+  const renderChart = (activeIndex = null) => (
+    <JiraChartSvg data={data} max={max}>
+      {activeIndex != null ? (
+        <line x1={getChartX(activeIndex, data.length)} x2={getChartX(activeIndex, data.length)}
+          y1={JIRA_CHART_PADDING.top} y2={JIRA_CHART_HEIGHT - JIRA_CHART_PADDING.bottom}
+          stroke="#94a3b8" strokeWidth="1" strokeDasharray="4 4" pointerEvents="none" />
+      ) : null}
+      {lines.map((line, lineIndex) => {
+        const points = getLinePoints(data, line.key, max);
+        const path = points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ");
+        const areaPath = [
+          `M ${points[0]?.x || JIRA_CHART_PADDING.left} ${JIRA_CHART_HEIGHT - JIRA_CHART_PADDING.bottom}`,
+          ...points.map((point) => `L ${point.x} ${point.y}`),
+          `L ${points.at(-1)?.x || JIRA_CHART_PADDING.left} ${JIRA_CHART_HEIGHT - JIRA_CHART_PADDING.bottom} Z`,
+        ].join(" ");
+
+        return (
+          <g key={line.key}>
+            <path d={areaPath} fill={line.fill || line.color} fillOpacity="0.12" />
+            <path d={path} fill="none" stroke={line.color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
+            {points.map((point, index) => (
+              <circle
+                className={onDrill ? "cursor-pointer" : ""}
+                cx={point.x}
+                cy={point.y}
+                fill={index === activeIndex ? line.color : "#fff"}
+                key={`${line.key}-${point.label}`}
+                onClick={() => onDrill?.(point.row)}
+                r={index === activeIndex ? 6 + (lines.length - 1 - lineIndex) * 3 : 4.5}
+                stroke={line.color}
+                strokeWidth="2.5"
+              >
+                {!interactive ? <title>{`${point.label}: ${line.label || line.key} ${point.value}`}</title> : null}
+              </circle>
+            ))}
+          </g>
+        );
+      })}
+    </JiraChartSvg>
+  );
 
   return (
     <>
       <JiraChartShell data={data} emptyIcon={AreaChartIcon} emptyTitle="No chart data">
-        <JiraChartSvg data={data} max={max}>
-          {lines.map((line) => {
-            const points = getLinePoints(data, line.key, max);
-            const path = points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ");
-            const areaPath = [
-              `M ${points[0]?.x || JIRA_CHART_PADDING.left} ${JIRA_CHART_HEIGHT - JIRA_CHART_PADDING.bottom}`,
-              ...points.map((point) => `L ${point.x} ${point.y}`),
-              `L ${points.at(-1)?.x || JIRA_CHART_PADDING.left} ${JIRA_CHART_HEIGHT - JIRA_CHART_PADDING.bottom} Z`,
-            ].join(" ");
-
-            return (
-              <g key={line.key}>
-                <path d={areaPath} fill={line.fill || line.color} fillOpacity="0.12" />
-                <path d={path} fill="none" stroke={line.color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
-                {points.map((point) => (
-                  <circle
-                    className={onDrill ? "cursor-pointer" : ""}
-                    cx={point.x}
-                    cy={point.y}
-                    fill="#fff"
-                    key={`${line.key}-${point.label}`}
-                    onClick={() => onDrill?.(point.row)}
-                    r="4.5"
-                    stroke={line.color}
-                    strokeWidth="2.5"
-                  >
-                    <title>{`${point.label}: ${line.label || line.key} ${point.value}`}</title>
-                  </circle>
-                ))}
-              </g>
-            );
-          })}
-        </JiraChartSvg>
+        {interactive ? (
+          <ReportTrendInteraction data={data} lines={lines} onDrill={onDrill} label={chartLabel}
+            geometry={{ width: JIRA_CHART_WIDTH, left: JIRA_CHART_PADDING.left, right: JIRA_CHART_PADDING.right }}>
+            {renderChart}
+          </ReportTrendInteraction>
+        ) : renderChart()}
         <JiraChartLegend items={lines} />
       </JiraChartShell>
       <JiraChartDetails data={data} items={lines} mode="trend" />
@@ -6555,10 +6569,10 @@ const JiraReportsDashboard = () => {
         </div>
         <div className="grid gap-4 xl:grid-cols-2 print:grid-cols-2 print:gap-3">
           <JiraSection title="Task Trend">
-            <JiraLineChart data={taskTrendRows} lines={[{ key: "created", color: "#94a3b8" }, { key: "completed", color: "#2563eb" }]} />
+            <JiraLineChart interactive chartLabel="Task trend date" data={taskTrendRows} lines={[{ key: "created", color: "#94a3b8" }, { key: "completed", color: "#2563eb" }]} />
           </JiraSection>
           <JiraSection title="Bug Trend">
-            <JiraLineChart data={bugTrendRows} lines={[{ key: "created", color: "#94a3b8" }, { key: "completed", color: "#dc2626" }]} />
+            <JiraLineChart interactive chartLabel="Bug trend date" data={bugTrendRows} lines={[{ key: "created", color: "#94a3b8" }, { key: "completed", color: "#dc2626" }]} />
           </JiraSection>
         </div>
       </>
