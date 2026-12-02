@@ -312,7 +312,10 @@ const serializeConversationForUser = async (conversation, user, unreadCount = 0)
 };
 
 const renameConversation = asyncHandler(async (req, res) => {
-  ensureChatAccess(req, res);
+  if (!req.user) {
+    res.status(401);
+    throw new Error("Unauthorized");
+  }
   if (!isValidObjectId(req.params.id)) {
     res.status(400);
     throw new Error("Invalid conversation id");
