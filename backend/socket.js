@@ -864,10 +864,9 @@ const setupChatSocket = (server) => {
           call,
           actor: socket.user,
           message:
-            payload.notifyMessage ||
-            (isGroupCall
-              ? `${basePayload.channelName} group call started`
-              : `${callType === "video" ? "Video" : "Audio"} call started`),
+            isGroupCall
+              ? `${socket.user.name || "A teammate"} started a meeting.`
+              : payload.notifyMessage || `${callType === "video" ? "Video" : "Audio"} call started`,
         });
         await emitCallParticipants(io, call._id);
         callback?.({ ok: true, call: basePayload });
@@ -997,12 +996,6 @@ const setupChatSocket = (server) => {
           call: serializeCall(call),
           existingParticipantIds,
         });
-        await emitCallMessage({
-          io,
-          call,
-          actor: socket.user,
-          message: `${socket.user.name || "A participant"} joined the call`,
-        });
         await emitCallParticipants(io, call._id);
         callback?.({
           ok: true,
@@ -1102,6 +1095,16 @@ const setupChatSocket = (server) => {
         call.activeParticipantIds = (call.activeParticipantIds || []).filter(
           (participantId) => objectIdString(participantId) !== userId
         );
+        const meetingEnded = call.activeParticipantIds.length === 0;
+        const endTime = new Date();
+        const duration = meetingEnded
+          ? Math.max(1, Math.round((endTime - (call.startTime || call.createdAt)) / 1000))
+          : 0;
+        if (meetingEnded) {
+          call.status = "Ended";
+          call.endTime = endTime;
+          call.duration = duration;
+        }
         await call.save();
         await CallParticipant.findOneAndUpdate(
           {
@@ -1125,13 +1128,32 @@ const setupChatSocket = (server) => {
           userId,
         });
         io.to(userRoomName(socket.user._id)).emit("call:left", serializeCall(call));
-        await emitCallMessage({
-          io,
-          call,
-          actor: socket.user,
-          message: `${socket.user.name || "A participant"} left the call`,
-        });
-        await emitCallParticipants(io, call._id);
+        if (meetingEnded) {
+          const activeCall = activeCalls.get(objectIdString(call._id));
+          clearTimeout(activeCall?.timeoutId);
+          activeCalls.delete(objectIdString(call._id));
+          (call.participants || []).forEach((participantId) => {
+            activeCallSockets.delete(callSocketKey(call._id, participantId));
+          });
+          await CallParticipant.updateMany(
+            { callId: call._id, status: "Invited" },
+            { $set: { status: "Missed", leftAt: endTime } }
+          );
+          setCallPresence(io, call.workspaceId, call.participants || [], "online");
+          io.to([
+            ...(call.participants || []).map(userRoomName),
+            callRoomName(call._id),
+            roomName(call.conversationId),
+          ]).emit("call:ended", serializeCall(call, { duration }));
+          await emitCallMessage({
+            io,
+            call,
+            actor: socket.user,
+            message: `Meeting ended ${formatCallDuration(duration)}`,
+          });
+        } else {
+          await emitCallParticipants(io, call._id);
+        }
         callback?.({ ok: true });
       } catch (error) {
         callback?.({ ok: false, error: error?.message || "Unable to leave call" });
@@ -1226,7 +1248,9 @@ const setupChatSocket = (server) => {
           actor: socket.user,
           message:
             call.status === "Ended"
-              ? `${call.callType === "video" ? "Video" : "Audio"} call ended (Duration: ${formatCallDuration(duration)})`
+              ? isGroupCall
+                ? `Meeting ended ${formatCallDuration(duration)}`
+                : `${call.callType === "video" ? "Video" : "Audio"} call ended (Duration: ${formatCallDuration(duration)})`
               : `${call.callType === "video" ? "Video" : "Audio"} missed call`,
         });
         callback?.({ ok: true, call: serializeCall(call, { duration }) });

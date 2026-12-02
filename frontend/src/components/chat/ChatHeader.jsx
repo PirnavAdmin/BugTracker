@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   Phone,
   Pencil,
+  Plus,
   FileText,
   Pin,
   Search,
@@ -154,6 +155,7 @@ const ChatHeader = memo(
     const isDirectCallAvailable =
       conversation?.type === "direct" && directUser && !activeCall && currentUserPresence !== "in-call";
     const activeChannelCall = channelCalls[getId(conversation)] || null;
+    const isJoiningActiveCall = Boolean(activeChannelCall && !activeCall);
     const groupJoinedCount = activeChannelCall?.activeParticipantIds?.length || 0;
     const presentingParticipants = participants.filter((participant) =>
       presentingUsers[getId(participant)] &&
@@ -446,20 +448,30 @@ const ChatHeader = memo(
             <Button
               type="button"
               size="sm"
-              className="rounded-r-none bg-blue-600 text-white hover:bg-blue-700"
-              onClick={() => activeChannelCall && !activeCall
+              className={cn(
+                "rounded-r-none",
+                isJoiningActiveCall
+                  ? "bg-blue-600 text-white hover:bg-blue-700"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              )}
+              onClick={() => isJoiningActiveCall
                 ? joinCall(activeChannelCall)
                 : startCall({ conversation, callType: "video" })}
               disabled={!(conversation?.type === "direct" ? isDirectCallAvailable : (activeChannelCall ? !activeCall : isGroupCallAvailable))}
-              title={activeChannelCall && !activeCall ? "Join meeting" : "Meet now"}
+              title={isJoiningActiveCall ? "Join meeting" : "Meet now"}
             >
               <Video className="h-4 w-4" />
-              <span className="hidden sm:inline">{activeChannelCall && !activeCall ? "Join" : "Meet now"}</span>
+              <span className="hidden sm:inline">{isJoiningActiveCall ? "Join" : "Meet now"}</span>
             </Button>
             <Button
               type="button"
               size="icon"
-              className="h-9 w-8 rounded-l-none border-l border-blue-500 bg-blue-600 text-white hover:bg-blue-700"
+              className={cn(
+                "h-9 w-8 rounded-l-none border-l",
+                isJoiningActiveCall
+                  ? "border-blue-500 bg-blue-600 text-white hover:bg-blue-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+              )}
               ref={meetTriggerRef}
               aria-label="Choose call type"
               aria-expanded={isMeetMenuOpen}
@@ -481,7 +493,10 @@ const ChatHeader = memo(
 
           {conversation?.type !== "direct" ? (
             <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-2xl border border-white/70 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900" onClick={() => setIsParticipantsOpen(true)} title="View and add participants" aria-label="View and add participants">
-              <UsersRound className="h-5 w-5" />
+              <span className="relative inline-flex h-5 w-5 items-center justify-center">
+                <UsersRound className="h-5 w-5" />
+                <Plus className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white p-px text-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              </span>
             </Button>
           ) : null}
 
