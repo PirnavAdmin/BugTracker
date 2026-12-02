@@ -550,6 +550,7 @@ export const CallProvider = ({ children }) => {
   const outboundVideoTrackRef = useRef(null);
   const stopRingtoneRef = useRef(null);
   const activeCallRef = useRef(null);
+  const endedChannelCallIdsRef = useRef(new Set());
   const callStartPendingRef = useRef(false);
   const checkingPermissionRef = useRef(false);
   const screenRef = useRef(null);
@@ -1683,11 +1684,18 @@ export const CallProvider = ({ children }) => {
         }));
       }
     };
-    const handleChannelActive = ({ call }) => {
-      setChannelCalls((current) => ({
-        ...current,
-        [call.conversationId]: call,
-      }));
+    const handleChannelActive = ({ call } = {}) => {
+      if (!call?.conversationId) return;
+      if (call.status !== "Active" || endedChannelCallIdsRef.current.has(call.callId)) {
+        setChannelCalls((current) => {
+          if (current[call.conversationId]?.callId !== call.callId) return current;
+          const next = { ...current };
+          delete next[call.conversationId];
+          return next;
+        });
+        return;
+      }
+      setChannelCalls((current) => ({ ...current, [call.conversationId]: call }));
     };
     const handlePresence = (payload = {}) => {
       setCallPresence(payload.presence || {});
@@ -1695,10 +1703,17 @@ export const CallProvider = ({ children }) => {
     };
     const handleParticipants = (payload = {}) => {
       if (payload.call?.conversationId) {
-        setChannelCalls((current) => ({
-          ...current,
-          [payload.call.conversationId]: payload.call,
-        }));
+        const call = payload.call;
+        if (call.status !== "Active" || endedChannelCallIdsRef.current.has(call.callId)) {
+          setChannelCalls((current) => {
+            if (current[call.conversationId]?.callId !== call.callId) return current;
+            const next = { ...current };
+            delete next[call.conversationId];
+            return next;
+          });
+        } else {
+          setChannelCalls((current) => ({ ...current, [call.conversationId]: call }));
+        }
       }
       if (payload.call?.callId === activeCallRef.current?.callId) {
         const nextParticipants = payload.participants || [];
@@ -2036,15 +2051,24 @@ export const CallProvider = ({ children }) => {
       });
     };
     const handleEnded = (payload = {}) => {
-      if (payload.conversationId) {
+      if (payload.scope === "group" && payload.callId) {
+        endedChannelCallIdsRef.current.add(payload.callId);
+      }
+      if (payload.conversationId || payload.callId) {
         setChannelCalls((current) => {
           const next = { ...current };
-          delete next[payload.conversationId];
+          const conversationId = payload.conversationId || Object.keys(next).find(
+            (id) => next[id]?.callId === payload.callId
+          );
+          if (conversationId && next[conversationId]?.callId === payload.callId) {
+            delete next[conversationId];
+          }
           return next;
         });
       }
       closeCallUi();
     };
+    const handleLeft = () => closeCallUi();
     const handleMissed = (payload) => {
       if ("Notification" in window && Notification.permission === "granted") {
         new Notification("Missed call", {
@@ -2129,7 +2153,7 @@ export const CallProvider = ({ children }) => {
     socket.on("call:ended", handleEnded);
     socket.on("call:rejected", handleEnded);
     socket.on("call:missed", handleMissed);
-    socket.on("call:left", handleEnded);
+    socket.on("call:left", handleLeft);
     socket.emit("call:presence:sync", {
       callId: activeCallRef.current?.callId,
       presenting: Boolean(screenRef.current?.getVideoTracks().some(isLiveTrack)),
@@ -2154,7 +2178,7 @@ export const CallProvider = ({ children }) => {
       socket.off("call:ended", handleEnded);
       socket.off("call:rejected", handleEnded);
       socket.off("call:missed", handleMissed);
-      socket.off("call:left", handleEnded);
+      socket.off("call:left", handleLeft);
       socket.off("connect", handleSocketReconnect);
       socket.off("disconnect", handleSocketDisconnect);
       setCallPresence({});
