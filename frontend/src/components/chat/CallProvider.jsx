@@ -1474,11 +1474,33 @@ export const CallProvider = ({ children }) => {
   }, [closeCallUi, token]);
 
   const endCall = useCallback(() => {
-    const callId = activeCallRef.current?.callId || incomingCall?.callId;
-    if (callId) {
-      getChatSocket(token)?.emit("call:end", { callId });
+    const call = activeCallRef.current || incomingCall;
+    if (!call?.callId) return;
+    const socket = getChatSocket(token);
+    if (!socket) {
+      setError("Chat connection is unavailable. Reconnect and try ending the call again.");
+      return;
     }
-    closeCallUi();
+
+    socket.emit("call:end", { callId: call.callId }, (result = {}) => {
+      if (!result.ok) {
+        setError(result.error || "Unable to end the call. Please try again.");
+        return;
+      }
+
+      if (call.scope === "group") {
+        endedChannelCallIdsRef.current.add(call.callId);
+        setChannelCalls((current) => {
+          const next = { ...current };
+          const conversationId = call.conversationId;
+          if (conversationId && next[conversationId]?.callId === call.callId) {
+            delete next[conversationId];
+          }
+          return next;
+        });
+      }
+      closeCallUi();
+    });
   }, [closeCallUi, incomingCall, token]);
 
   const toggleMute = useCallback(() => {
@@ -2248,8 +2270,7 @@ export const CallProvider = ({ children }) => {
   const canEndForEveryone =
     activeCall &&
     (!isGroupCall ||
-      getId(activeCall.createdBy || activeCall.callerId) === getId(user) ||
-      ["Admin", "Manager"].includes(user?.role));
+      getId(activeCall.createdBy || activeCall.callerId) === getId(user));
   const joinedParticipantCount =
     participants.filter((item) => item.status === "Joined").length ||
     (remoteEntries.length + (activeCall ? 1 : 0));

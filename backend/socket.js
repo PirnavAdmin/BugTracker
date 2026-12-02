@@ -1176,9 +1176,8 @@ const setupChatSocket = (server) => {
         const isGroupCall = call.scope === "group";
         const isHost =
           objectIdString(call.createdBy || call.callerId) === objectIdString(socket.user._id);
-        const isAdmin = ["Admin", "Manager"].includes(socket.user.role);
 
-        if (isGroupCall && !isHost && !isAdmin) {
+        if (isGroupCall && !isHost) {
           return callback?.({
             ok: false,
             error: "Only the host or an admin can end the group call for everyone",
@@ -1197,6 +1196,7 @@ const setupChatSocket = (server) => {
         call.status = call.status === "Answered" ? "Ended" : "Missed";
         if (isGroupCall) {
           call.status = "Ended";
+          call.activeParticipantIds = [];
           await CallParticipant.updateMany(
             {
               callId: call._id,
