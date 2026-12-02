@@ -96,7 +96,7 @@ const IssuesToolbar = ({
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-12 2xl:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(300px,1.5fr)_minmax(220px,1.4fr)_auto]">
+        <div className="grid items-end gap-3 md:grid-cols-2 lg:grid-cols-12 2xl:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(300px,1.5fr)_minmax(220px,1.4fr)_auto]">
           <label className="space-y-2 lg:col-span-4 2xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Project
@@ -190,10 +190,7 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <div className="space-y-2 lg:col-span-2 2xl:col-span-1">
-            <span className="block text-xs uppercase tracking-[0.22em] text-transparent">
-              Reset
-            </span>
+          <div className="lg:col-span-2 2xl:col-span-1">
             <Button
               className="h-11 w-full rounded-2xl px-4 whitespace-nowrap"
               type="button"

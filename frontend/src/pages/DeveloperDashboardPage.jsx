@@ -551,23 +551,101 @@ const getQaStatusTone = (status) => {
   return "border-slate-200 bg-slate-50 text-slate-600";
 };
 
-const DeveloperLatestPushCard = ({ project }) => {
-  const activity = getLatestGitActivity(project);
+const getEntityId = (value) => String(value?._id || value?.id || value || "");
+
+const isDeveloperAssignedProject = (project, userId, openAssignedProjectIds = new Set()) => {
+  if (!project || !userId) return false;
+  const normalizedUserId = String(userId);
+
+  const leadFields = [
+    project.createdBy,
+    project.manager,
+    project.projectManager,
+    project.teamLead,
+    project.qaLead,
+  ];
+  if (leadFields.some((entry) => getEntityId(entry) === normalizedUserId)) {
+    return true;
+  }
+
+  if (
+    Array.isArray(project.members) &&
+    project.members.some((member) => getEntityId(member) === normalizedUserId)
+  ) {
+    return true;
+  }
+
+  if (
+    Array.isArray(project.projectMembers) &&
+    project.projectMembers.some(
+      (member) => getEntityId(member?.user || member?.userId || member) === normalizedUserId
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    Array.isArray(project.teams) &&
+    project.teams.some(
+      (team) =>
+        Array.isArray(team?.members) &&
+        team.members.some(
+          (member) => getEntityId(member?.user || member?.userId || member) === normalizedUserId
+        )
+    )
+  ) {
+    return true;
+  }
+
+  return openAssignedProjectIds.has(getEntityId(project));
+};
+
+const DeveloperLatestPushCard = ({
+  project,
+  projects = [],
+  selectedProjectId = "",
+  onSelectProject,
+}) => {
+  const safeProject = project || {};
+  const activity = getLatestGitActivity(safeProject);
   const filesChanged = activity.filesChanged.length || Number(activity.filesChangedCount || 0);
   const modules = activity.modulesChanged.length
     ? activity.modulesChanged
-    : normalizeDeliveryModules(project).slice(0, 3);
+    : normalizeDeliveryModules(safeProject).slice(0, 3);
   const qaStatus = activity.qaStatus || "Waiting for QA";
 
   return (
     <Card className="rounded-2xl border-blue-100/80 bg-white/90 shadow-[0_18px_46px_-36px_rgba(37,99,235,0.45)]">
       <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
             <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600">Latest Push</p>
-            <h3 className="mt-1 truncate text-base font-semibold text-slate-950">{activity.projectName}</h3>
+            <h3 className="mt-1 truncate text-base font-semibold text-slate-950">
+              {projects.length ? activity.projectName : "No assigned project"}
+            </h3>
           </div>
-          <Pill className={getQaStatusTone(qaStatus)}>{qaStatus}</Pill>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {projects.length > 1 ? (
+              <select
+                aria-label="Select project latest push"
+                className="h-8 max-w-[175px] rounded-xl border border-blue-100 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-sm outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                value={selectedProjectId}
+                onChange={(event) => onSelectProject?.(event.target.value)}
+              >
+                {projects.map((item) => {
+                  const id = getEntityId(item);
+                  const isConnected = Boolean(item?.git?.connected || item?.latestGitActivity?.commitSha);
+                  return (
+                    <option key={id} value={id}>
+                      {item?.name || "Untitled project"}
+                      {isConnected ? "" : " · Not connected"}
+                    </option>
+                  );
+                })}
+              </select>
+            ) : null}
+            <Pill className={getQaStatusTone(qaStatus)}>{qaStatus}</Pill>
+          </div>
         </div>
         <div className="mt-4 space-y-3">
           <div>
@@ -606,7 +684,8 @@ const DeveloperLatestPushCard = ({ project }) => {
 };
 
 const DeveloperAiCodeReviewCard = ({ isLoading, project }) => {
-  const activity = getLatestGitActivity(project);
+  const safeProject = project || {};
+  const activity = getLatestGitActivity(safeProject);
   const hasCommit = Boolean(activity.commitSha);
 
   return (
@@ -990,7 +1069,6 @@ const ProjectPanel = ({ projects, issues, onOpenProject }) => {
             total: projectIssues.length,
           };
         })
-        .filter((project) => project.total > 0)
         .sort((left, right) => right.active - left.active || right.critical - left.critical),
     [issues, projects]
   );
@@ -1003,7 +1081,12 @@ const ProjectPanel = ({ projects, issues, onOpenProject }) => {
           Project Health
         </CardTitle>
       </CardHeader>
-      <CardContent className="max-h-[320px] space-y-3 overflow-x-hidden overflow-y-auto p-3">
+      <CardContent
+        className={cn(
+          "space-y-3 overflow-x-hidden p-3",
+          projectCards.length > 2 ? "max-h-[320px] overflow-y-auto" : "overflow-y-hidden"
+        )}
+      >
         {projectCards.length ? (
           projectCards.map((project) => (
             <button
@@ -2114,19 +2197,58 @@ const DeveloperDashboardPage = () => {
       ).length,
     [workflowIssues]
   );
-  const latestDeliveryProject = useMemo(
+  const openAssignedProjectIds = useMemo(() => {
+    const ids = new Set();
+    allIssues.forEach((issue) => {
+      if (!isIssueClosed(issue)) {
+        const pid = resolveIssueProjectId(issue);
+        if (pid) ids.add(pid);
+      }
+    });
+    return ids;
+  }, [allIssues]);
+
+  const developerProjects = useMemo(() => {
+    const currentUserId = getEntityId(user);
+    const assigned = projects.filter((project) =>
+      isDeveloperAssignedProject(project, currentUserId, openAssignedProjectIds)
+    );
+    return [...assigned].sort(
+      (left, right) =>
+        new Date(right.latestGitActivity?.pushedAt || right.updatedAt || right.createdAt || 0) -
+        new Date(left.latestGitActivity?.pushedAt || left.updatedAt || left.createdAt || 0)
+    );
+  }, [openAssignedProjectIds, projects, user]);
+
+  const [selectedDeliveryProjectId, setSelectedDeliveryProjectId] = useState("");
+
+  useEffect(() => {
+    if (!developerProjects.length) {
+      if (selectedDeliveryProjectId) setSelectedDeliveryProjectId("");
+      return;
+    }
+    const stillValid = developerProjects.some(
+      (project) => getEntityId(project) === selectedDeliveryProjectId
+    );
+    if (!stillValid) {
+      setSelectedDeliveryProjectId(getEntityId(developerProjects[0]));
+    }
+  }, [developerProjects, selectedDeliveryProjectId]);
+
+  const selectedDeliveryProject = useMemo(
     () =>
-      [...projects].sort(
-        (left, right) =>
-          new Date(right.latestGitActivity?.pushedAt || right.updatedAt || right.createdAt || 0) -
-          new Date(left.latestGitActivity?.pushedAt || left.updatedAt || left.createdAt || 0)
-      )[0] || projects[0],
-    [projects]
+      developerProjects.find(
+        (project) => getEntityId(project) === selectedDeliveryProjectId
+      ) ||
+      developerProjects[0] ||
+      null,
+    [developerProjects, selectedDeliveryProjectId]
   );
+
   const needAttentionCount = qaReworkCount + workflowIssues.filter(isCriticalIssue).length + workflowIssues.filter(isIssueOverdue).length;
   const developmentWorkStats = useMemo(
     () => [
-      { label: "Active Projects", value: projects.length, tone: "bg-blue-50 text-blue-700" },
+      { label: "Active Projects", value: developerProjects.length, tone: "bg-blue-50 text-blue-700" },
       { label: "Open Tasks", value: taskIssues.filter((issue) => !isIssueClosed(issue)).length, tone: "bg-slate-100 text-slate-700" },
       { label: "Open Bugs", value: bugIssues.length, tone: "bg-rose-50 text-rose-700" },
       { label: "Closed Bugs", value: closedBugCount, tone: "bg-emerald-50 text-emerald-700" },
@@ -2141,7 +2263,7 @@ const DeveloperDashboardPage = () => {
         tone: "bg-amber-50 text-amber-700",
       },
     ],
-    [bugIssues.length, closedBugCount, projects.length, qaReworkCount, taskIssues, waitingForQaCount]
+    [bugIssues.length, closedBugCount, developerProjects.length, qaReworkCount, taskIssues, waitingForQaCount]
   );
   const activeStatusLabel =
     activeTab === "bugs"
@@ -2270,8 +2392,13 @@ const DeveloperDashboardPage = () => {
             </div>
           </CardContent>
         </Card>
-        <DeveloperLatestPushCard project={latestDeliveryProject} />
-        <DeveloperAiCodeReviewCard isLoading={isProjectsLoading} project={latestDeliveryProject} />
+        <DeveloperLatestPushCard
+          project={selectedDeliveryProject}
+          projects={developerProjects}
+          selectedProjectId={selectedDeliveryProjectId}
+          onSelectProject={setSelectedDeliveryProjectId}
+        />
+        <DeveloperAiCodeReviewCard isLoading={isProjectsLoading} project={selectedDeliveryProject} />
       </section>
 
       <BugBucketPanel
@@ -2497,7 +2624,7 @@ const DeveloperDashboardPage = () => {
 
           <section className="grid min-w-0 gap-5 md:grid-cols-2 xl:grid-cols-3">
             <ProjectPanel
-              projects={projects}
+              projects={developerProjects}
               issues={workflowIssues}
               onOpenProject={handleOpenProject}
             />

@@ -678,6 +678,13 @@ export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, 
     ]));
     const counts = new Map();
 
+    projects.forEach((project) => {
+      const name = project.name || "Untitled project";
+      if (!counts.has(name)) {
+        counts.set(name, 0);
+      }
+    });
+
     workQueueBugs.forEach((bug) => {
       const projectId = String(bug.project?._id || bug.project || bug.projectId?._id || bug.projectId || "");
       const name = projectNames.get(projectId) || bug.project?.name || bug.projectId?.name || "Other projects";
@@ -689,11 +696,15 @@ export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, 
   }, [projects, workQueueBugs]);
   const workQueueTotal = workQueueProjectRows.reduce((total, row) => total + row.value, 0);
   let pieOffset = 0;
-  const workQueuePieGradient = workQueueProjectRows.map((row, index) => {
-    const start = pieOffset;
-    pieOffset += workQueueTotal ? (row.value / workQueueTotal) * 100 : 0;
-    return `${WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length]} ${start}% ${pieOffset}%`;
-  }).join(", ");
+  const workQueuePieGradient = workQueueTotal
+    ? workQueueProjectRows
+        .map((row, index) => {
+          const start = pieOffset;
+          pieOffset += (row.value / workQueueTotal) * 100;
+          return `${WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length]} ${start}% ${pieOffset}%`;
+        })
+        .join(", ")
+    : "#e2e8f0 0% 100%";
 
   useEffect(() => {
     const nextSelectedId =
@@ -880,27 +891,31 @@ export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, 
                     title={`${workQueueTotal} work queue bugs`}
                   />
                 </div>
-                <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                  {workQueueProjectRows.map((row, index) => (
-                    <li className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/80" key={row.name}>
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length] }} />
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-200" title={row.name}>{row.name}</span>
-                        <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                          {row.value} <span className="font-normal text-slate-500 dark:text-slate-400">({Math.round((row.value / workQueueTotal) * 100)}%)</span>
-                        </span>
-                      </div>
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${(row.value / workQueueTotal) * 100}%`,
-                            backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length],
-                          }}
-                        />
-                      </div>
-                    </li>
-                  ))}
+                <ul className="dashboard-scrollbar mt-4 grid max-h-[220px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                  {workQueueProjectRows.map((row, index) => {
+                    const percent = workQueueTotal ? Math.round((row.value / workQueueTotal) * 100) : 0;
+                    const barWidth = workQueueTotal ? (row.value / workQueueTotal) * 100 : 0;
+                    return (
+                      <li className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/80" key={row.name}>
+                        <div className="flex items-center gap-2">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length] }} />
+                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-200" title={row.name}>{row.name}</span>
+                          <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                            {row.value} <span className="font-normal text-slate-500 dark:text-slate-400">({percent}%)</span>
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${barWidth}%`,
+                              backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length],
+                            }}
+                          />
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : (
