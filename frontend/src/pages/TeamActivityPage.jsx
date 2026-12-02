@@ -138,16 +138,28 @@ const TeamActivityPage = () => {
               </div>
               <h1 className="mt-2 text-xl font-bold text-slate-950 dark:text-slate-100">Presence Overview</h1>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => refetch()}
-              disabled={isFetching}
-            >
-              <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
-              Refresh
-            </Button>
+            <div className="flex flex-wrap items-center justify-end gap-2 md:shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => refetch()}
+                disabled={isFetching}
+              >
+                <RefreshCw className={cn("h-4 w-4", isFetching && "animate-spin")} />
+                Refresh
+              </Button>
+              {selectedStatus !== "all" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSelectedStatus("all")}
+                >
+                  Clear filter
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -195,17 +207,6 @@ const TeamActivityPage = () => {
             Users
           </CardTitle>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {selectedStatus !== "all" && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-7 px-2 text-xs text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
-                onClick={() => setSelectedStatus("all")}
-              >
-                Clear filter
-              </Button>
-            )}
             <label className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
