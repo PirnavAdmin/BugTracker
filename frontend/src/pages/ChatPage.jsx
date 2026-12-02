@@ -5,6 +5,7 @@ import ChatMeetingDialog from "@/components/chat/ChatMeetingDialog";
 import ChatMeetingsPanel from "@/components/chat/ChatMeetingsPanel";
 import ChatActivityPanel from "@/components/chat/ChatActivityPanel";
 import ChatModuleNav from "@/components/chat/ChatModuleNav";
+import ChatPeoplePanel from "@/components/chat/ChatPeoplePanel";
 import ChatSidebar from "@/components/chat/ChatSidebar";
 import ChatWindow from "@/components/chat/ChatWindow";
 import { useCall } from "@/components/chat/CallProvider";
@@ -33,7 +34,7 @@ const getId = (value) => String(value?._id || value?.id || value || "");
 
 const ChatPage = () => {
   const { token, user } = useAuth();
-  const { channelCalls, joinCall, startCall } = useCall();
+  const { activeCall, callPresence, channelCalls, joinCall, startCall } = useCall();
   const location = useLocation();
   const navigate = useNavigate();
   const [activeModule, setActiveModule] = useState("chats");
@@ -170,7 +171,7 @@ const ChatPage = () => {
   }, [refreshMeetings]);
 
   useEffect(() => {
-    const availableModules = ["chats", "meetings", "activity", "pinned", "starred", "archives"];
+    const availableModules = ["chats", "meetings", "activity", "people", "pinned", "starred", "archives"];
 
     if (availableModules.includes(queryModule) && activeModule !== queryModule) {
       setActiveModule(queryModule);
@@ -688,6 +689,23 @@ const ChatPage = () => {
       );
     }
 
+    if (activeModule === "people") {
+      return (
+        <ChatPeoplePanel
+          activeCall={activeCall}
+          callPresence={callPresence}
+          conversations={conversations}
+          currentUser={user}
+          onlineUsers={onlineUsers}
+          onBackToChats={() => setActiveModule("chats")}
+          onCreateDirect={createDirectConversation}
+          onOpenConversation={handleSelectConversation}
+          onStartCall={startCall}
+          onToggleFavourite={toggleConversationPreference}
+        />
+      );
+    }
+
 
 
     if (activeModule === "starred" && !filteredConversations.length) {
@@ -745,6 +763,12 @@ const ChatPage = () => {
           onDelete={deleteConversation}
           onSearch={searchUsers}
           onSelect={handleSelectConversation}
+          onSelectModule={(moduleId) => {
+            setActiveModule(moduleId);
+            if (!["chats", "starred"].includes(moduleId)) {
+              setIsSidebarOpen(false);
+            }
+          }}
           searchResults={searchResults}
         />
       ) : null}

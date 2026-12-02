@@ -3,6 +3,7 @@ import {
   Bell,
   MessageCircle,
   Star,
+  UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,7 @@ const MODULES = [
   { id: "chats", label: "Chats", icon: MessageCircle },
   { id: "meetings", label: "Meetings", icon: CalendarDays },
   { id: "activity", label: "Activity", icon: Bell },
+  { id: "people", label: "People", icon: UsersRound },
   { id: "starred", label: "Starred", icon: Star },
 ];
 
