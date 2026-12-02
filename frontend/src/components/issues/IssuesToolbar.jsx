@@ -115,7 +115,7 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2 lg:col-span-4 2xl:col-span-1">
+          <label className="space-y-2 lg:col-span-4 xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Team
             </span>
@@ -134,7 +134,7 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2 lg:col-span-4 2xl:col-span-1">
+          <label className="space-y-2 lg:col-span-4 xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Assignee
             </span>
@@ -153,7 +153,7 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2 md:col-span-2 lg:col-span-5 2xl:col-span-1">
+          <label className="space-y-2 md:col-span-2 lg:col-span-5 xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Created Date
             </span>
@@ -175,7 +175,7 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <label className="space-y-2 lg:col-span-5 2xl:col-span-1">
+          <label className="space-y-2 lg:col-span-5 xl:col-span-1">
             <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
               Filter Tasks
             </span>

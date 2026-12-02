@@ -112,9 +112,9 @@ const ConversationButton = memo(
                 )}
               >
                 {conversation.channelType === "project" ? (
-                  <Hash className="h-4 w-4" />
+                  <Hash className="h-3.5 w-3.5" />
                 ) : (
-                  <UsersRound className="h-4 w-4" />
+                  <UsersRound className="h-3.5 w-3.5" />
                 )}
               </span>
             )}
@@ -261,6 +261,7 @@ const Section = ({ title, items, children }) => (
 
 const ChatSidebar = memo(
   ({
+    activeModule = "chats",
     activeConversationId,
     conversations,
     currentUserId,
@@ -287,9 +288,16 @@ const ChatSidebar = memo(
     );
 
     useEffect(() => {
+      if (activeModule === "starred") {
+        setQuery("");
+        setIsCreatingGroup(false);
+        setGroupName("");
+        setSelectedMembers([]);
+        return undefined;
+      }
       const timer = setTimeout(() => onSearch(query), 260);
       return () => clearTimeout(timer);
-    }, [onSearch, query]);
+    }, [activeModule, onSearch, query]);
 
     const resetGroupComposer = () => {
       setIsCreatingGroup(false);
@@ -403,16 +411,18 @@ const ChatSidebar = memo(
             <h1 className="mt-1 text-xl font-extrabold text-slate-950">Chat</h1>
           </div>
           <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              title="New group"
-              aria-label="New group"
-              onClick={() => setIsCreatingGroup((current) => !current)}
-            >
-              {isCreatingGroup ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            </Button>
+            {activeModule !== "starred" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                title="New group"
+                aria-label="New group"
+                onClick={() => setIsCreatingGroup((current) => !current)}
+              >
+                {isCreatingGroup ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
@@ -420,13 +430,13 @@ const ChatSidebar = memo(
               className="lg:hidden"
               onClick={onClose}
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </Button>
           </div>
         </div>
 
         <div className="shrink-0 border-b border-white/60 p-4">
-          {isCreatingGroup ? (
+          {activeModule !== "starred" && isCreatingGroup ? (
             <form className="mb-4 space-y-3" onSubmit={handleCreateGroup}>
               <Input
                 value={groupName}
@@ -465,15 +475,17 @@ const ChatSidebar = memo(
             </form>
           ) : null}
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <Input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="bg-white/78 pl-10"
-              placeholder={isCreatingGroup ? "Add teammates" : "Search teammates"}
-            />
-          </div>
+          {activeModule !== "starred" ? (
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="bg-white/78 pl-10"
+                placeholder={isCreatingGroup ? "Add teammates" : "Search teammates"}
+              />
+            </div>
+          ) : null}
 
           {/* Teams Filter Pills Row */}
           {!isViewingArchived ? (
@@ -544,7 +556,7 @@ const ChatSidebar = memo(
             </div>
           ) : null}
           <AnimatePresence>
-            {query.trim().length >= 2 && searchResults.length ? (
+            {activeModule !== "starred" && query.trim().length >= 2 && searchResults.length ? (
               <motion.div
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -605,7 +617,7 @@ const ChatSidebar = memo(
                   onClick={() => setIsViewingArchived(false)}
                   className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-600 hover:text-blue-700 dark:text-blue-400"
                 >
-                  <ArrowLeft className="h-4 w-4" />
+                  <ArrowLeft className="h-3.5 w-3.5" />
                   <span>Back to chats</span>
                 </button>
                 <span className="text-xs font-bold text-slate-400">
@@ -642,8 +654,8 @@ const ChatSidebar = memo(
                   className="group flex w-full items-center justify-between rounded-2xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 text-left transition hover:border-slate-300 hover:bg-slate-100/90 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-800"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-200/80 text-slate-700 transition group-hover:bg-blue-100 group-hover:text-blue-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-blue-950 dark:group-hover:text-blue-400">
-                      <Archive className="h-4 w-4" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-200/80 text-slate-700 transition group-hover:bg-blue-100 group-hover:text-blue-700 dark:bg-slate-800 dark:text-slate-300 dark:group-hover:bg-blue-950 dark:group-hover:text-blue-400">
+                      <Archive className="h-3.5 w-3.5" />
                     </div>
                     <div>
                       <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -660,7 +672,7 @@ const ChatSidebar = memo(
                         {archivedUnreadCount}
                       </span>
                     ) : null}
-                    <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-400 transition-transform group-hover:translate-x-0.5" />
                   </div>
                 </button>
               ) : null}

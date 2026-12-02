@@ -79,6 +79,10 @@ const ChatPage = () => {
     () => new URLSearchParams(location.search).get("conversation") || "",
     [location.search]
   );
+  const queryMeetingId = useMemo(
+    () => new URLSearchParams(location.search).get("meeting") || "",
+    [location.search]
+  );
   const queryModule = useMemo(
     () =>
       new URLSearchParams(location.search).get("module") ||
@@ -288,6 +292,10 @@ const ChatPage = () => {
       const activeConversationCall = channelCalls[conversationId] || null;
       const isHost = getId(meeting?.scheduledBy) === getId(user);
       const status = getMeetingStatus(meeting);
+      if (status === "completed" && !activeConversationCall?.callId) {
+        setToast({ id: Date.now(), type: "info", message: "This meeting has ended." });
+        return;
+      }
       const meetingStartTime = meeting?.startTime ? new Date(meeting.startTime).getTime() : null;
       const isStartWindowOpen = !meetingStartTime || meetingStartTime <= Date.now();
 
@@ -419,14 +427,23 @@ const ChatPage = () => {
     [receiveMessage, refreshMeetings]
   );
 
-  const handleSaveMeeting = useCallback(async () => {
+  const handleSaveMeeting = useCallback(async ({ startNow = false } = {}) => {
     const conversationId = meetingConversationId || activeConversationId;
     if (!conversationId && meetingDialogMode === "create") {
       setMeetingError("Select a chat before creating a meeting.");
       return;
     }
+    const startConversation = conversations.find((item) => getId(item) === conversationId);
+    if (startNow && !startConversation) {
+      setMeetingError("Select a chat before starting a meeting.");
+      return;
+    }
 
-    const payload = toMeetingPayload(meetingDraft);
+    const payload = toMeetingPayload(
+      startNow
+        ? { ...meetingDraft, startDateTime: new Date(Date.now() + 60 * 1000).toISOString(), durationMinutes: "60" }
+        : meetingDraft
+    );
 
     if (!payload.title) {
       setMeetingError("Meeting title is required.");
@@ -453,12 +470,24 @@ const ChatPage = () => {
       await refreshMeetings();
       setIsMeetingDialogOpen(false);
       setEditingMeetingId("");
-      setActiveModule("meetings");
       setIsSidebarOpen(false);
+      if (startNow && response?.meeting) {
+        await setActiveConversation(conversationId).catch(() => {});
+        navigate(`/chat?conversation=${encodeURIComponent(conversationId)}`);
+        setActiveModule("chats");
+        await startCall({
+          conversation: startConversation,
+          callType: "video",
+          meetingId: getId(response.meeting),
+          notifyMessage: `${user?.name || "A teammate"} started the meeting "${response.meeting.title || "Meeting"}"`,
+        });
+      } else {
+        setActiveModule("meetings");
+      }
       setToast({
         id: Date.now(),
         type: response?.warning ? "warning" : "success",
-        message: [response?.message || "Meeting saved successfully.", response?.warning]
+        message: [startNow ? "Meeting created. Review your devices to join." : response?.message || "Meeting saved successfully.", response?.warning]
           .filter(Boolean)
           .join(" "),
       });
@@ -471,13 +500,26 @@ const ChatPage = () => {
     }
   }, [
     activeConversationId,
+    conversations,
     editingMeetingId,
     meetingDialogMode,
     meetingDraft,
     meetingConversationId,
+    navigate,
     receiveMessage,
     refreshMeetings,
+    setActiveConversation,
+    startCall,
+    user,
   ]);
+
+  useEffect(() => {
+    if (!queryMeetingId || !meetings.length) return;
+    const meeting = meetings.find((item) => getId(item) === queryMeetingId);
+    if (!meeting) return;
+    setActiveModule("chats");
+    handleJoinMeeting(meeting).catch(() => {});
+  }, [handleJoinMeeting, meetings, queryMeetingId]);
 
   useEffect(() => {
     if (!waitingMeetingIds.length) {
@@ -610,20 +652,23 @@ const ChatPage = () => {
   return (
     <div className="flex h-full w-full overflow-hidden bg-slate-100">
       <ChatModuleNav activeModule={activeModule} onSelect={setActiveModule} />
-      <ChatSidebar
-        activeConversationId={activeConversationId}
-        conversations={filteredConversations}
-        currentUserId={getId(user)}
-        isOpen={isSidebarOpen}
-        onlineUsers={onlineUsers}
-        onClose={() => setIsSidebarOpen(false)}
-        onCreateDirect={createDirectConversation}
-        onCreateGroup={createGroupConversation}
-        onDelete={deleteConversation}
-        onSearch={searchUsers}
-        onSelect={handleSelectConversation}
-        searchResults={searchResults}
-      />
+      {activeModule === "chats" || activeModule === "starred" ? (
+        <ChatSidebar
+          activeModule={activeModule}
+          activeConversationId={activeConversationId}
+          conversations={filteredConversations}
+          currentUserId={getId(user)}
+          isOpen={isSidebarOpen}
+          onlineUsers={onlineUsers}
+          onClose={() => setIsSidebarOpen(false)}
+          onCreateDirect={createDirectConversation}
+          onCreateGroup={createGroupConversation}
+          onDelete={deleteConversation}
+          onSearch={searchUsers}
+          onSelect={handleSelectConversation}
+          searchResults={searchResults}
+        />
+      ) : null}
       {renderModuleContent()}
       <ChatMeetingDialog
         conversation={meetingConversation}

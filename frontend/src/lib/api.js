@@ -1289,6 +1289,11 @@ export const createChatConversation = async (payload) => {
   return response.data?.conversation || response.data;
 };
 
+export const renameChatConversation = async (conversationId, name) => {
+  const response = await api.patch(`/chat/conversations/${conversationId}/name`, { name });
+  return response.data;
+};
+
 export const addChatConversationParticipants = async (conversationId, participants = []) => {
   const response = await api.post(`/chat/conversations/${conversationId}/participants`, {
     participants,
