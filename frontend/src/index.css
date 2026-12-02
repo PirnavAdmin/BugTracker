@@ -2273,9 +2273,7 @@ html.dark:not([data-theme="light"]) body {
   filter: drop-shadow(0 8px 6px rgba(30, 20, 90, 0.3));
 }
 
-.cc-roam:hover,
-.cc-roam:hover .cc-la,
-.cc-roam:hover .cc-lb {
+.cc-roam:hover {
   animation-play-state: paused;
 }
 

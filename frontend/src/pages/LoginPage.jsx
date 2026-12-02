@@ -158,8 +158,8 @@ export default function LoginPage({ signup = false }) {
     const bugEl = bugRef.current;
     if (!bugEl) return;
     const rect = bugEl.getBoundingClientRect();
-    const bubbleWidth = Math.min(228, window.innerWidth - 24);
-    const bubbleHeight = 42;
+    const bubbleWidth = Math.min(220, window.innerWidth - 24);
+    const bubbleHeight = 114;
     const margin = 12;
     const bugCenterX = rect.left + rect.width / 2;
 
@@ -167,13 +167,12 @@ export default function LoginPage({ signup = false }) {
       margin,
       Math.min(bugCenterX - bubbleWidth / 2, window.innerWidth - bubbleWidth - margin)
     );
-    const arrowLeft = Math.max(18, Math.min(bugCenterX - left, bubbleWidth - 18));
-    const placeBelow = rect.top < bubbleHeight + 22;
+    const placeBelow = rect.top < bubbleHeight + 12;
     const top = placeBelow
-      ? Math.min(rect.bottom + 12, window.innerHeight - bubbleHeight - margin)
-      : Math.max(margin, rect.top - bubbleHeight - 12);
+      ? Math.min(rect.bottom + 6, window.innerHeight - bubbleHeight - margin)
+      : Math.max(margin, rect.top - bubbleHeight - 4);
 
-    setBugBubble({ top, left, width: bubbleWidth, arrowLeft, placeBelow });
+    setBugBubble({ top, left, width: bubbleWidth, height: bubbleHeight, placeBelow });
   };
 
   const handleBugMouseLeave = () => {
@@ -254,22 +253,53 @@ export default function LoginPage({ signup = false }) {
             top: `${bugBubble.top}px`,
             left: `${bugBubble.left}px`,
             width: `${bugBubble.width}px`,
+            height: `${bugBubble.height}px`,
           }}
-          className="pointer-events-none z-30 rounded-2xl border border-indigo-200/90 bg-white/95 px-3.5 py-2 text-center text-[13px] font-semibold leading-snug text-slate-900 shadow-[0_14px_34px_-10px_rgba(79,70,229,0.28)] backdrop-blur-sm"
+          className="pointer-events-none z-30 flex items-center justify-center drop-shadow-[0_12px_22px_rgba(79,70,229,0.22)]"
         >
-          <span>Hey, you picked wrong bug!</span>
+          <svg
+            viewBox="0 0 220 116"
+            className="h-full w-full overflow-visible"
+            style={bugBubble.placeBelow ? { transform: "scaleY(-1)" } : undefined}
+          >
+            {/* Soft comic offset shadow */}
+            <path
+              d="M78 82 C44 86 18 68 24 46 C26 24 52 14 74 22 C86 6 132 6 146 22 C176 14 202 32 198 56 C198 78 168 90 114 82 C104 94 94 106 84 114 C86 102 86 92 78 82 Z"
+              transform="translate(3, 3)"
+              fill="#6366f1"
+              fillOpacity="0.24"
+            />
+            {/* Main white cloud bubble with purple/blue border */}
+            <path
+              d="M78 82 C44 86 18 68 24 46 C26 24 52 14 74 22 C86 6 132 6 146 22 C176 14 202 32 198 56 C198 78 168 90 114 82 C104 94 94 106 84 114 C86 102 86 92 78 82 Z"
+              fill="#ffffff"
+              stroke="#6366f1"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+            {/* Subtle inner dashed stitch detail */}
+            <path
+              d="M80 78 C50 82 26 66 30 46 C32 28 56 19 76 26 C88 12 130 12 142 26 C170 19 193 34 190 55 C190 74 164 85 113 78 C105 88 97 98 88 106 C89 96 88 86 80 78 Z"
+              fill="none"
+              stroke="#a5b4fc"
+              strokeWidth="1.2"
+              strokeDasharray="3 2.5"
+              strokeLinejoin="round"
+            />
+          </svg>
           <span
-            style={{ left: `${bugBubble.arrowLeft}px` }}
-            className={`absolute h-3 w-3 -translate-x-1/2 rotate-45 border-indigo-200/90 bg-white/95 ${
-              bugBubble.placeBelow
-                ? "-top-[7px] border-l border-t"
-                : "-bottom-[7px] border-r border-b"
-            }`}
-          />
+            className="absolute inset-x-6 text-center text-[13px] font-bold leading-tight text-slate-900"
+            style={{
+              top: bugBubble.placeBelow ? "56%" : "43%",
+              transform: "translateY(-50%)",
+            }}
+          >
+            Oops! Wrong bug!
+          </span>
         </div>
       ) : null}
-      <header className="relative z-10 mx-auto flex w-full max-w-6xl shrink-0 items-center justify-between">
-        <Link to="/">
+      <header className="pointer-events-none relative z-10 mx-auto flex w-full max-w-6xl shrink-0 items-center justify-between">
+        <Link to="/" className="pointer-events-auto">
           <img
             className="block h-[60px] w-[250px] max-w-full"
             style={{
@@ -284,7 +314,7 @@ export default function LoginPage({ signup = false }) {
           />
         </Link>
       </header>
-      <div className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 py-4 lg:min-h-0 lg:grid-cols-[1fr_430px] lg:py-2">
+      <div className="pointer-events-none relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 py-4 lg:min-h-0 lg:grid-cols-[1fr_430px] lg:py-2">
         <section className="relative isolate hidden min-h-[28rem] lg:flex lg:min-h-0 lg:flex-col lg:justify-center">
           <div className="relative z-10 max-w-[35rem]">
             <h1 className="text-[2.75rem] font-black leading-[1.08] tracking-tight text-slate-950 xl:text-[3.25rem]">
@@ -335,7 +365,7 @@ export default function LoginPage({ signup = false }) {
             </div>
           </div>
         </section>
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-8">
+        <section className="pointer-events-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-200/70 sm:p-8">
           <h2 className="text-2xl font-black">
             {forgot
               ? sent
