@@ -40,6 +40,7 @@ const ChatPage = () => {
   const [activeModule, setActiveModule] = useState("chats");
   const [activities, setActivities] = useState([]);
   const [isLoadingActivity, setIsLoadingActivity] = useState(false);
+  const [activityError, setActivityError] = useState("");
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isMeetingDialogOpen, setIsMeetingDialogOpen] = useState(false);
@@ -178,24 +179,32 @@ const ChatPage = () => {
     }
   }, [activeModule, queryModule]);
 
-  useEffect(() => {
-    if (activeModule !== "activity") return;
-    let isCurrent = true;
+  const refreshActivity = useCallback(async () => {
     setIsLoadingActivity(true);
-    fetchChatActivity()
-      .then((items) => {
-        if (isCurrent) setActivities(items);
-      })
-      .catch(() => {
-        if (isCurrent) setActivities([]);
-      })
-      .finally(() => {
-        if (isCurrent) setIsLoadingActivity(false);
-      });
+    try {
+      setActivities(await fetchChatActivity());
+      setActivityError("");
+    } catch (error) {
+      setActivityError(error.response?.data?.message || "Unable to load chat activity.");
+    } finally {
+      setIsLoadingActivity(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeModule !== "activity") return undefined;
+    refreshActivity();
+    const socket = getChatSocket(token);
+    const refreshOnChatChange = () => refreshActivity();
+    socket?.on("receive_message", refreshOnChatChange);
+    socket?.on("message:reaction_updated", refreshOnChatChange);
+    const refreshTimer = window.setInterval(refreshActivity, 30000);
     return () => {
-      isCurrent = false;
+      socket?.off("receive_message", refreshOnChatChange);
+      socket?.off("message:reaction_updated", refreshOnChatChange);
+      window.clearInterval(refreshTimer);
     };
-  }, [activeModule]);
+  }, [activeModule, refreshActivity, token]);
 
   const handleSelectActivity = useCallback(async (activity) => {
     const conversationId = getId(activity?.conversationId);
@@ -643,6 +652,7 @@ const ChatPage = () => {
         <div className="flex h-full min-w-0 flex-1 overflow-hidden bg-white dark:bg-slate-950">
           <ChatActivityPanel
             activities={activities}
+            error={activityError}
             isLoading={isLoadingActivity}
             onSelect={handleSelectActivity}
             selectedActivityId={selectedActivity?.id}

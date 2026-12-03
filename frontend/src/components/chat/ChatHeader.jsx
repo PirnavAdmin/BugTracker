@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Video,
   Check,
+  CirclePlus,
   Hash,
   ImageIcon,
   Menu,
@@ -544,7 +545,7 @@ const ChatHeader = memo(
             <Button type="button" variant="ghost" className="h-9 shrink-0 gap-1.5 rounded-2xl border border-white/70 px-2.5 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900" onClick={() => setIsParticipantsOpen(true)} title="View and add participants" aria-label={`View and add participants (${participants.length})`}>
               <span className="relative inline-flex h-5 w-5 items-center justify-center">
                 <UsersRound className="h-5 w-5" />
-                <Plus className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white p-px text-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                <CirclePlus className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200" />
               </span>
               <span className="min-w-[1ch] text-xs font-semibold tabular-nums">{participants.length}</span>
             </Button>
