@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { useChatStore } from "@/lib/chatStore";
 import { getChatSocket } from "@/lib/socket";
+import { hasAdminPanelAccess } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 const CallContext = createContext(null);
@@ -1503,6 +1504,34 @@ export const CallProvider = ({ children }) => {
     });
   }, [closeCallUi, incomingCall, token]);
 
+  const endGroupCallForAll = useCallback((call) => new Promise((resolve) => {
+    if (!call?.callId || call.scope !== "group") {
+      resolve(false);
+      return;
+    }
+    const socket = getChatSocket(token);
+    if (!socket) {
+      setError("Chat connection is unavailable. Reconnect and try ending the call again.");
+      resolve(false);
+      return;
+    }
+    socket.emit("call:end", { callId: call.callId }, (result = {}) => {
+      if (!result.ok) {
+        setError(result.error || "Unable to end the call. Please try again.");
+        resolve(false);
+        return;
+      }
+      endedChannelCallIdsRef.current.add(call.callId);
+      setChannelCalls((current) => {
+        const next = { ...current };
+        if (next[call.conversationId]?.callId === call.callId) delete next[call.conversationId];
+        return next;
+      });
+      if (activeCallRef.current?.callId === call.callId) closeCallUi();
+      resolve(true);
+    });
+  }), [closeCallUi, token]);
+
   const toggleMute = useCallback(() => {
     const nextMuted = !isMuted;
     localStreamRef.current?.getAudioTracks().forEach((track) => {
@@ -2247,10 +2276,12 @@ export const CallProvider = ({ children }) => {
       presentingUsers,
       channelCalls,
       error,
+      canAdminEndGroupCallForAll: hasAdminPanelAccess(user?.role),
+      endGroupCallForAll,
       startCall,
       joinCall,
     }),
-    [activeCall, callPresence, presentingUsers, channelCalls, error, joinCall, startCall]
+    [activeCall, callPresence, presentingUsers, channelCalls, error, endGroupCallForAll, joinCall, startCall, user?.role]
   );
 
   const participantById = useMemo(
@@ -2270,7 +2301,8 @@ export const CallProvider = ({ children }) => {
   const canEndForEveryone =
     activeCall &&
     (!isGroupCall ||
-      getId(activeCall.createdBy || activeCall.callerId) === getId(user));
+      getId(activeCall.createdBy || activeCall.callerId) === getId(user) ||
+      hasAdminPanelAccess(user?.role));
   const joinedParticipantCount =
     participants.filter((item) => item.status === "Joined").length ||
     (remoteEntries.length + (activeCall ? 1 : 0));

@@ -11,6 +11,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Phone,
+  PhoneOff,
   Pencil,
   Plus,
   FileText,
@@ -79,7 +80,7 @@ const ChatHeader = memo(
     searchMatchIndex = 0,
     searchMatchTotal = 0,
   }) => {
-    const { activeCall, callPresence, presentingUsers, channelCalls, joinCall, startCall } = useCall();
+    const { activeCall, callPresence, presentingUsers, channelCalls, joinCall, startCall, canAdminEndGroupCallForAll, endGroupCallForAll } = useCall();
     const renameConversation = useChatStore((state) => state.renameConversation);
     const [renameDialog, setRenameDialog] = useState(null);
     const [renameDraft, setRenameDraft] = useState("");
@@ -516,6 +517,28 @@ const ChatHeader = memo(
               ) : null}
             </div>
           )}
+
+          {activeChannelCall && (
+            canAdminEndGroupCallForAll ||
+            getId(activeChannelCall.createdBy || activeChannelCall.callerId) === String(currentUserId)
+          ) ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="shrink-0"
+              onClick={() => {
+                if (window.confirm("End this call for everyone in the group?")) {
+                  endGroupCallForAll(activeChannelCall);
+                }
+              }}
+              title="End this group call for everyone"
+              aria-label="End this group call for everyone"
+            >
+              <PhoneOff className="h-4 w-4" />
+              <span className="hidden sm:inline">End for all</span>
+            </Button>
+          ) : null}
 
           {conversation?.type !== "direct" ? (
             <Button type="button" variant="ghost" className="h-9 shrink-0 gap-1.5 rounded-2xl border border-white/70 px-2.5 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900" onClick={() => setIsParticipantsOpen(true)} title="View and add participants" aria-label={`View and add participants (${participants.length})`}>

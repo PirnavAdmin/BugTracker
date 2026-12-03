@@ -14,6 +14,7 @@ const {
 } = require("./controllers/chat.controller");
 const { setPresence } = require("./services/presenceService");
 const { normalizeWorkspaceId } = require("./utils/workspace");
+const { hasAdminAccess } = require("./utils/roles");
 
 const onlineUsersByWorkspace = new Map();
 const callPresenceByWorkspace = new Map();
@@ -1165,7 +1166,6 @@ const setupChatSocket = (server) => {
         const call = await CallLog.findOne({
           _id: payload.callId,
           workspaceId: socket.user.workspaceId,
-          participants: socket.user._id,
         });
 
         if (!call) {
@@ -1174,10 +1174,26 @@ const setupChatSocket = (server) => {
 
         const activeCall = activeCalls.get(objectIdString(call._id));
         const isGroupCall = call.scope === "group";
+        const isParticipant = (call.participants || []).some(
+          (participantId) => objectIdString(participantId) === objectIdString(socket.user._id)
+        );
         const isHost =
           objectIdString(call.createdBy || call.callerId) === objectIdString(socket.user._id);
+        const isAdmin = hasAdminAccess(socket.user.role);
 
-        if (isGroupCall && !isHost) {
+        if (!isGroupCall && !isParticipant) {
+          return callback?.({ ok: false, error: "Call not found" });
+        }
+
+        if (isGroupCall && !isParticipant && !(isAdmin && await loadConversationForUser(
+          call.conversationId,
+          socket.user,
+          { lean: true }
+        ))) {
+          return callback?.({ ok: false, error: "Call not found" });
+        }
+
+        if (isGroupCall && !isHost && !isAdmin) {
           return callback?.({
             ok: false,
             error: "Only the host or an admin can end the group call for everyone",
