@@ -986,7 +986,7 @@ const UserSettingsPage = () => {
     <div className="w-full space-y-6">
       <ToastNotice toast={toast} onDismiss={() => setToast(null)} />
 
-      {isPasswordOnlySettingsMode ? (
+      {isPasswordOnlySettingsMode || (canManageWorkspaceUsers && activeSettingsItem === "password") ? (
         <div className="flex min-h-[calc(var(--app-viewport-height)-var(--app-navbar-height)-2rem)] items-center justify-center px-2 py-4">
           <div className="w-full max-w-[600px]">
             <ChangePasswordSettings />
