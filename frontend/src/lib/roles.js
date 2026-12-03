@@ -25,6 +25,13 @@ export const SCREEN_PERMISSION_ROLES = [
   ROLE_TESTER,
 ];
 
+export const MANAGER_ASSIGNABLE_ROLE_OPTIONS = [
+  ROLE_TEAM_LEAD,
+  ROLE_QA_LEAD,
+  ROLE_DEVELOPER,
+  ROLE_TESTER,
+];
+
 export const SCREEN_PERMISSION_PAGE_OPTIONS = [
   { id: "dashboard", label: "Dashboard" },
   { id: "stories", label: "Stories" },

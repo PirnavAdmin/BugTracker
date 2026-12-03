@@ -418,7 +418,7 @@ const App = () => (
           </ProtectedRoute>
         }
       />
-      <Route path="/settings/billing" element={<ProtectedRoute roles={ADMIN_PANEL_ROLES}><Suspense fallback={<PublicRouteFallback />}><BillingPage /></Suspense></ProtectedRoute>} />
+      <Route path="/settings/billing" element={<ProtectedRoute roles={[ROLE_ADMIN]}><Suspense fallback={<PublicRouteFallback />}><BillingPage /></Suspense></ProtectedRoute>} />
       <Route
         path="/admin/dashboard"
         element={

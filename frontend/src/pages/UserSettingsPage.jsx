@@ -15,8 +15,12 @@ import {
   hasAdminPanelAccess,
   hasTesterPanelAccess,
   hasWorkspaceMailAccess,
+  MANAGER_ASSIGNABLE_ROLE_OPTIONS,
+  ROLE_ADMIN,
+  ROLE_MANAGER,
   ROLE_QA_LEAD,
   ROLE_TESTER,
+  WORKSPACE_ROLE_OPTIONS,
 } from "@/lib/roles";
 import { getWorkspaceSenderResponseState } from "@/lib/workspaceSender";
 import { getTestEmailNotice } from "@/lib/testEmailResult";
@@ -51,6 +55,13 @@ const ADMIN_SETTINGS_ITEMS = [
   { id: "password", label: "Change Password" },
 ];
 
+const MANAGER_SETTINGS_ITEMS = [
+  { id: "users", label: "Users" },
+  { id: "invite", label: "Invite User" },
+  { id: "roles", label: "Modify User Role" },
+  { id: "password", label: "Change Password" },
+];
+
 const TESTER_SETTINGS_ITEMS = [
   { id: "password", label: "Change Password" },
 ];
@@ -65,6 +76,27 @@ const ADMIN_DEFAULT_SETTINGS_ITEM = "users";
 const TESTER_DEFAULT_SETTINGS_ITEM = "password";
 const USER_FILTER_KEY_ALL = "all";
 
+/** Resolves the Settings navigation items allowed for the current user role. */
+const resolveSettingsItems = (role) => {
+  if (role === ROLE_ADMIN) {
+    return ADMIN_SETTINGS_ITEMS;
+  }
+
+  if (role === ROLE_MANAGER) {
+    return MANAGER_SETTINGS_ITEMS;
+  }
+
+  const canManageWorkspaceMail = hasWorkspaceMailAccess(role);
+  const isPasswordOnly =
+    (hasTesterPanelAccess(role) && !canManageWorkspaceMail) || role === ROLE_QA_LEAD;
+
+  if (isPasswordOnly) {
+    return TESTER_SETTINGS_ITEMS;
+  }
+
+  return canManageWorkspaceMail ? MAIL_ADMIN_SETTINGS_ITEMS : TESTER_SETTINGS_ITEMS;
+};
+
 const UserSettingsPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -72,19 +104,19 @@ const UserSettingsPage = () => {
   const redirectTimeoutRef = useRef(null);
   const workspaceSenderNoteRef = useRef("");
   const { token, user: authUser, setAuthSession } = useAuth();
+  const isWorkspaceAdmin = authUser?.role === ROLE_ADMIN;
+  const isManagerSettingsMode = authUser?.role === ROLE_MANAGER;
   const canManageWorkspaceUsers = hasAdminPanelAccess(authUser?.role);
-  const canManageWorkspaceMail = hasWorkspaceMailAccess(authUser?.role);
+  const canManageWorkspaceMail =
+    hasWorkspaceMailAccess(authUser?.role) && !isManagerSettingsMode;
   const isPersonalMailSettingsMode =
     hasTesterPanelAccess(authUser?.role) && !canManageWorkspaceMail;
   const isPasswordOnlySettingsMode =
     isPersonalMailSettingsMode || authUser?.role === ROLE_QA_LEAD;
-  const settingsItems = canManageWorkspaceUsers
-    ? ADMIN_SETTINGS_ITEMS
-    : isPasswordOnlySettingsMode
-      ? TESTER_SETTINGS_ITEMS
-      : canManageWorkspaceMail
-        ? MAIL_ADMIN_SETTINGS_ITEMS
-        : TESTER_SETTINGS_ITEMS;
+  const settingsItems = useMemo(
+    () => resolveSettingsItems(authUser?.role),
+    [authUser?.role]
+  );
   const defaultSettingsItem = canManageWorkspaceUsers
     ? ADMIN_DEFAULT_SETTINGS_ITEM
     : TESTER_DEFAULT_SETTINGS_ITEM;
@@ -92,13 +124,7 @@ const UserSettingsPage = () => {
   const [activeSettingsItem, setActiveSettingsItem] = useState(() => {
     const params = new URLSearchParams(location.search);
     const initial = params.get("tab") || params.get("panel");
-    const items = canManageWorkspaceUsers
-      ? ADMIN_SETTINGS_ITEMS
-      : isPasswordOnlySettingsMode
-        ? TESTER_SETTINGS_ITEMS
-        : canManageWorkspaceMail
-          ? MAIL_ADMIN_SETTINGS_ITEMS
-          : TESTER_SETTINGS_ITEMS;
+    const items = resolveSettingsItems(authUser?.role);
     if (initial && (items.some((item) => item.id === initial) || initial === "password")) {
       return initial;
     }
@@ -190,13 +216,13 @@ const UserSettingsPage = () => {
   const { data: subscriptionPlan } = useQuery({
     queryKey: ["subscription-plan"],
     queryFn: fetchSubscriptionPlan,
-    enabled: canManageWorkspaceUsers,
+    enabled: isWorkspaceAdmin,
   });
 
   const { data: databaseUsage } = useQuery({
     queryKey: ["tenant-database-usage"],
     queryFn: fetchDatabaseUsage,
-    enabled: canManageWorkspaceUsers,
+    enabled: isWorkspaceAdmin,
   });
 
   const eligibleSenders = canManageWorkspaceMail ? eligibleSendersQuery.data || [] : [];
@@ -320,9 +346,23 @@ const UserSettingsPage = () => {
     canManageWorkspaceMail,
   ]);
 
+  const manageableUsers = useMemo(
+    () =>
+      isManagerSettingsMode
+        ? users.filter((user) => ![ROLE_ADMIN, ROLE_MANAGER].includes(user.role))
+        : users,
+    [isManagerSettingsMode, users]
+  );
+  const assignableRoleOptions = isManagerSettingsMode
+    ? MANAGER_ASSIGNABLE_ROLE_OPTIONS
+    : WORKSPACE_ROLE_OPTIONS;
+
   const sortedUsers = useMemo(
-    () => [...users].sort((left, right) => (left.name || "").localeCompare(right.name || "")),
-    [users]
+    () =>
+      [...manageableUsers].sort((left, right) =>
+        (left.name || "").localeCompare(right.name || "")
+      ),
+    [manageableUsers]
   );
 
   const userOptions = useMemo(
@@ -787,6 +827,7 @@ const UserSettingsPage = () => {
           onRoleChange={setInviteRole}
           onSubmit={handleInviteSubmit}
           recentInvite={recentInvite}
+          roleOptions={assignableRoleOptions}
         />
       );
     }
@@ -801,16 +842,17 @@ const UserSettingsPage = () => {
           onNewRoleChange={setNewRole}
           onRoleSelectionChange={handleRoleSelectionChange}
           onSubmit={handleRoleUpdateSubmit}
+          roleOptions={assignableRoleOptions}
           roleUpdateMutation={roleUpdateMutation}
           selectedUser={selectedUser}
           selectedUserOption={selectedUserOption}
           userOptions={userOptions}
-          users={users}
+          users={manageableUsers}
         />
       );
     }
 
-    if (activeSettingsItem === "sender") {
+    if (canManageWorkspaceMail && activeSettingsItem === "sender") {
       if (isPersonalMailSettingsMode) {
         return (
           <WorkspaceMailSenderSettings
@@ -867,23 +909,23 @@ const UserSettingsPage = () => {
       );
     }
 
-    if (canManageWorkspaceUsers && activeSettingsItem === "ownership") {
+    if (isWorkspaceAdmin && activeSettingsItem === "ownership") {
       return <ModuleOwnershipSettings showToast={showToast} />;
     }
 
-    if (canManageWorkspaceUsers && activeSettingsItem === "screens") {
+    if (isWorkspaceAdmin && activeSettingsItem === "screens") {
       return <ScreenPermissionsSettings showToast={showToast} />;
     }
 
-    if (canManageWorkspaceUsers && activeSettingsItem === "work-permissions") {
+    if (isWorkspaceAdmin && activeSettingsItem === "work-permissions") {
       return <RolePermissionsSettings showToast={showToast} />;
     }
 
-    if (canManageWorkspaceUsers && activeSettingsItem === "ai") {
+    if (isWorkspaceAdmin && activeSettingsItem === "ai") {
       return <AISettings showToast={showToast} />;
     }
 
-    if (activeSettingsItem === "smtp") {
+    if (canManageWorkspaceMail && activeSettingsItem === "smtp") {
       if (isPersonalMailSettingsMode) {
         return (
           <SMTPConfigurationSettings
@@ -916,7 +958,7 @@ const UserSettingsPage = () => {
       );
     }
 
-    if (canManageWorkspaceUsers && activeSettingsItem === "import") {
+    if (isWorkspaceAdmin && activeSettingsItem === "import") {
       return (
         <ImportUsersCSVSettings
           onImported={() => {
@@ -932,13 +974,15 @@ const UserSettingsPage = () => {
       return (
         <UsersSettings
           activeFilter={activeUserFilter}
+          allowedRoles={assignableRoleOptions}
           currentUserId={authUser?._id || ""}
           deleteMutation={userDeleteMutation}
+          hidePrivilegedRoles={isManagerSettingsMode}
           onActiveFilterChange={setActiveUserFilter}
           updateMutation={userUpdateMutation}
-          usage={subscriptionPlan?.usage?.users}
-          storage={subscriptionPlan?.storage}
-          databaseUsage={databaseUsage}
+          usage={isWorkspaceAdmin ? subscriptionPlan?.usage?.users : null}
+          storage={isWorkspaceAdmin ? subscriptionPlan?.storage : null}
+          databaseUsage={isWorkspaceAdmin ? databaseUsage : null}
         />
       );
     }
