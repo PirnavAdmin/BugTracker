@@ -15,6 +15,7 @@ import {
   hasAdminPanelAccess,
   hasTesterPanelAccess,
   hasWorkspaceMailAccess,
+  ROLE_QA_LEAD,
   ROLE_TESTER,
 } from "@/lib/roles";
 import { getWorkspaceSenderResponseState } from "@/lib/workspaceSender";
@@ -51,8 +52,6 @@ const ADMIN_SETTINGS_ITEMS = [
 ];
 
 const TESTER_SETTINGS_ITEMS = [
-  { id: "sender", label: "Workspace Mail Sender" },
-  { id: "smtp", label: "SMTP Configuration" },
   { id: "password", label: "Change Password" },
 ];
 
@@ -63,7 +62,7 @@ const MAIL_ADMIN_SETTINGS_ITEMS = [
 ];
 
 const ADMIN_DEFAULT_SETTINGS_ITEM = "users";
-const TESTER_DEFAULT_SETTINGS_ITEM = "sender";
+const TESTER_DEFAULT_SETTINGS_ITEM = "password";
 const USER_FILTER_KEY_ALL = "all";
 
 const UserSettingsPage = () => {
@@ -77,11 +76,15 @@ const UserSettingsPage = () => {
   const canManageWorkspaceMail = hasWorkspaceMailAccess(authUser?.role);
   const isPersonalMailSettingsMode =
     hasTesterPanelAccess(authUser?.role) && !canManageWorkspaceMail;
+  const isPasswordOnlySettingsMode =
+    isPersonalMailSettingsMode || authUser?.role === ROLE_QA_LEAD;
   const settingsItems = canManageWorkspaceUsers
     ? ADMIN_SETTINGS_ITEMS
-    : canManageWorkspaceMail
-      ? MAIL_ADMIN_SETTINGS_ITEMS
-    : TESTER_SETTINGS_ITEMS;
+    : isPasswordOnlySettingsMode
+      ? TESTER_SETTINGS_ITEMS
+      : canManageWorkspaceMail
+        ? MAIL_ADMIN_SETTINGS_ITEMS
+        : TESTER_SETTINGS_ITEMS;
   const defaultSettingsItem = canManageWorkspaceUsers
     ? ADMIN_DEFAULT_SETTINGS_ITEM
     : TESTER_DEFAULT_SETTINGS_ITEM;
@@ -91,9 +94,11 @@ const UserSettingsPage = () => {
     const initial = params.get("tab") || params.get("panel");
     const items = canManageWorkspaceUsers
       ? ADMIN_SETTINGS_ITEMS
-      : canManageWorkspaceMail
-        ? MAIL_ADMIN_SETTINGS_ITEMS
-        : TESTER_SETTINGS_ITEMS;
+      : isPasswordOnlySettingsMode
+        ? TESTER_SETTINGS_ITEMS
+        : canManageWorkspaceMail
+          ? MAIL_ADMIN_SETTINGS_ITEMS
+          : TESTER_SETTINGS_ITEMS;
     if (initial && (items.some((item) => item.id === initial) || initial === "password")) {
       return initial;
     }
@@ -981,13 +986,21 @@ const UserSettingsPage = () => {
     <div className="w-full space-y-6">
       <ToastNotice toast={toast} onDismiss={() => setToast(null)} />
 
-      <AdminSettingsLayout
-        activeItem={activeSettingsItem}
-        items={settingsItems}
-        onActiveItemChange={setActiveSettingsItem}
-      >
-        {renderActiveSettingsItem()}
-      </AdminSettingsLayout>
+      {isPasswordOnlySettingsMode || (canManageWorkspaceUsers && activeSettingsItem === "password") ? (
+        <div className="flex min-h-[calc(var(--app-viewport-height)-var(--app-navbar-height)-2rem)] items-center justify-center px-2 py-4">
+          <div className="w-full max-w-[600px]">
+            <ChangePasswordSettings />
+          </div>
+        </div>
+      ) : (
+        <AdminSettingsLayout
+          activeItem={activeSettingsItem}
+          items={settingsItems}
+          onActiveItemChange={setActiveSettingsItem}
+        >
+          {renderActiveSettingsItem()}
+        </AdminSettingsLayout>
+      )}
     </div>
   );
 };

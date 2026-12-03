@@ -1945,24 +1945,31 @@ const ProjectsPage = () => {
                 {
                   label: "Teams",
                   Icon: Users2,
-                  iconTone: "text-rose-600",
+                  iconTone: "text-emerald-700",
                   active: activeSidebarItem === "teams",
+                  highlight: "green",
                   action: () => updateActiveTab("teams", "teams"),
                 },
-              ].map(({ label, Icon, active, action, iconTone }) => (
+              ].map(({ label, Icon, active, action, highlight, iconTone }) => (
                 <Fragment key={label}>
                 {label === "Epics" ? <div role="separator" className="col-span-full my-2 border-t border-slate-200 dark:border-slate-700 lg:my-3" /> : null}
                 <button
                   className={`group flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${
                     active
-                      ? "border-[#B6D4FE] bg-[#E9F2FF] text-[#0C66E4] dark:border-blue-500/50 dark:bg-blue-950/40 dark:text-blue-300"
-                      : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      ? highlight === "green"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                        : highlight
+                        ? "border-violet-300 bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-200"
+                        : "border-[#B6D4FE] bg-[#E9F2FF] text-[#0C66E4] dark:border-blue-500/50 dark:bg-blue-950/40 dark:text-blue-300"
+                      : highlight === "green"
+                        ? "border-emerald-100 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
+                        : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   }`}
                   type="button"
                   aria-current={active ? "page" : undefined}
                   onClick={action}
                 >
-                  <Icon className={`h-4 w-4 shrink-0 transition duration-200 group-hover:scale-110 group-hover:-rotate-3 ${active ? iconTone : "text-slate-600 dark:text-slate-400"}`} />
+                  <Icon className={`h-4 w-4 shrink-0 transition duration-200 group-hover:scale-110 group-hover:-rotate-3 ${active || highlight === "green" ? iconTone : "text-slate-600 dark:text-slate-400"}`} />
                   {label}
                 </button>
                 </Fragment>
