@@ -96,13 +96,13 @@ const IssuesToolbar = ({
           </div>
         </div>
 
-        <div className="grid items-end gap-3 md:grid-cols-2 lg:grid-cols-12 2xl:grid-cols-[minmax(150px,1fr)_minmax(150px,1fr)_minmax(150px,1fr)_minmax(300px,1.5fr)_minmax(220px,1.4fr)_auto]">
-          <label className="space-y-2 lg:col-span-4 2xl:col-span-1">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(140px,1fr)_minmax(130px,1fr)_minmax(140px,1fr)_minmax(290px,1.55fr)_minmax(190px,1.35fr)_auto]">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Project
             </span>
             <select
-              className="field-select"
+              className="field-select w-full min-w-0"
               value={filters.projectId}
               onChange={(event) => onProjectChange(event.target.value)}
             >
@@ -115,12 +115,12 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2 lg:col-span-4 xl:col-span-1">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Team
             </span>
             <select
-              className="field-select"
+              className="field-select w-full min-w-0"
               value={filters.teamId}
               onChange={(event) => onTeamChange(event.target.value)}
               disabled={!teams.length}
@@ -134,12 +134,12 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2 lg:col-span-4 xl:col-span-1">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Assignee
             </span>
             <select
-              className="field-select"
+              className="field-select w-full min-w-0"
               value={filters.assigneeId}
               onChange={(event) => onAssigneeChange(event.target.value)}
               disabled={isAssigneeDisabled || !assignees.length}
@@ -153,8 +153,8 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2 md:col-span-2 lg:col-span-5 xl:col-span-1">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Created Date
             </span>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -175,14 +175,14 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <label className="space-y-2 lg:col-span-5 xl:col-span-1">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Filter Tasks
             </span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <Input
-                className="pl-11"
+                className="min-w-0 pl-11"
                 placeholder="Search issue key, title, epic, team, or assignee"
                 value={filters.search}
                 onChange={(event) => onSearchChange(event.target.value)}
@@ -190,9 +190,9 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <div className="lg:col-span-2 2xl:col-span-1">
+          <div className="min-w-0">
             <Button
-              className="h-11 w-full rounded-2xl px-4 whitespace-nowrap"
+              className="h-11 w-full rounded-2xl px-4 whitespace-nowrap xl:w-auto"
               type="button"
               variant="outline"
               disabled={isResetDisabled}
