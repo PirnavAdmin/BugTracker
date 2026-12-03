@@ -70,6 +70,12 @@ import { calculateSprintTaskProgress } from "@/lib/sprint-task-progress";
 import GreetingBeachScene from "@/components/dashboard/GreetingBeachScene";
 import AiCodeReviewPanel from "@/components/ai/AiCodeReviewPanel";
 import { getLatestGitActivity, normalizeDeliveryModules } from "@/lib/delivery-workflow";
+import {
+  isActiveProject,
+  isUserAssignedToProject,
+  resolveProjectId,
+  resolveUserId,
+} from "@/lib/project-teams";
 import EmptyState from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import {
@@ -551,54 +557,7 @@ const getQaStatusTone = (status) => {
   return "border-slate-200 bg-slate-50 text-slate-600";
 };
 
-const getEntityId = (value) => String(value?._id || value?.id || value || "");
-
-const isDeveloperAssignedProject = (project, userId, openAssignedProjectIds = new Set()) => {
-  if (!project || !userId) return false;
-  const normalizedUserId = String(userId);
-
-  const leadFields = [
-    project.createdBy,
-    project.manager,
-    project.projectManager,
-    project.teamLead,
-    project.qaLead,
-  ];
-  if (leadFields.some((entry) => getEntityId(entry) === normalizedUserId)) {
-    return true;
-  }
-
-  if (
-    Array.isArray(project.members) &&
-    project.members.some((member) => getEntityId(member) === normalizedUserId)
-  ) {
-    return true;
-  }
-
-  if (
-    Array.isArray(project.projectMembers) &&
-    project.projectMembers.some(
-      (member) => getEntityId(member?.user || member?.userId || member) === normalizedUserId
-    )
-  ) {
-    return true;
-  }
-
-  if (
-    Array.isArray(project.teams) &&
-    project.teams.some(
-      (team) =>
-        Array.isArray(team?.members) &&
-        team.members.some(
-          (member) => getEntityId(member?.user || member?.userId || member) === normalizedUserId
-        )
-    )
-  ) {
-    return true;
-  }
-
-  return openAssignedProjectIds.has(getEntityId(project));
-};
+const getEntityId = (value) => resolveUserId(value);
 
 const DeveloperLatestPushCard = ({
   project,
@@ -2198,20 +2157,25 @@ const DeveloperDashboardPage = () => {
     [workflowIssues]
   );
   const openAssignedProjectIds = useMemo(() => {
+    const currentUserId = getEntityId(user);
     const ids = new Set();
+    if (!currentUserId) return ids;
+
     allIssues.forEach((issue) => {
-      if (!isIssueClosed(issue)) {
+      if (!isIssueClosed(issue) && resolveIssueAssigneeIds(issue).includes(currentUserId)) {
         const pid = resolveIssueProjectId(issue);
         if (pid) ids.add(pid);
       }
     });
     return ids;
-  }, [allIssues]);
+  }, [allIssues, user]);
 
   const developerProjects = useMemo(() => {
     const currentUserId = getEntityId(user);
-    const assigned = projects.filter((project) =>
-      isDeveloperAssignedProject(project, currentUserId, openAssignedProjectIds)
+    const assigned = projects.filter(
+      (project) =>
+        isActiveProject(project) &&
+        isUserAssignedToProject(project, currentUserId, openAssignedProjectIds)
     );
     return [...assigned].sort(
       (left, right) =>
@@ -2228,17 +2192,17 @@ const DeveloperDashboardPage = () => {
       return;
     }
     const stillValid = developerProjects.some(
-      (project) => getEntityId(project) === selectedDeliveryProjectId
+      (project) => resolveProjectId(project) === selectedDeliveryProjectId
     );
     if (!stillValid) {
-      setSelectedDeliveryProjectId(getEntityId(developerProjects[0]));
+      setSelectedDeliveryProjectId(resolveProjectId(developerProjects[0]));
     }
   }, [developerProjects, selectedDeliveryProjectId]);
 
   const selectedDeliveryProject = useMemo(
     () =>
       developerProjects.find(
-        (project) => getEntityId(project) === selectedDeliveryProjectId
+        (project) => resolveProjectId(project) === selectedDeliveryProjectId
       ) ||
       developerProjects[0] ||
       null,
@@ -2481,7 +2445,7 @@ const DeveloperDashboardPage = () => {
                       }
                     >
                       <option value="all">All Projects</option>
-                      {projects.map((project) => (
+                      {developerProjects.map((project) => (
                         <option key={project._id} value={project._id}>
                           {project.name}
                         </option>
