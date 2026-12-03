@@ -255,35 +255,18 @@ export default function LoginPage({ signup = false }) {
             width: `${bugBubble.width}px`,
             height: `${bugBubble.height}px`,
           }}
-          className="pointer-events-none z-30 flex items-center justify-center drop-shadow-[0_12px_22px_rgba(79,70,229,0.22)]"
+          className="pointer-events-none z-30 flex items-center justify-center drop-shadow-[0_10px_24px_rgba(99,102,241,0.16)]"
         >
           <svg
             viewBox="0 0 220 116"
             className="h-full w-full overflow-visible"
             style={bugBubble.placeBelow ? { transform: "scaleY(-1)" } : undefined}
           >
-            {/* Soft comic offset shadow */}
             <path
               d="M78 82 C44 86 18 68 24 46 C26 24 52 14 74 22 C86 6 132 6 146 22 C176 14 202 32 198 56 C198 78 168 90 114 82 C104 94 94 106 84 114 C86 102 86 92 78 82 Z"
-              transform="translate(3, 3)"
-              fill="#6366f1"
-              fillOpacity="0.24"
-            />
-            {/* Main white cloud bubble with purple/blue border */}
-            <path
-              d="M78 82 C44 86 18 68 24 46 C26 24 52 14 74 22 C86 6 132 6 146 22 C176 14 202 32 198 56 C198 78 168 90 114 82 C104 94 94 106 84 114 C86 102 86 92 78 82 Z"
-              fill="#ffffff"
-              stroke="#6366f1"
-              strokeWidth="2.2"
-              strokeLinejoin="round"
-            />
-            {/* Subtle inner dashed stitch detail */}
-            <path
-              d="M80 78 C50 82 26 66 30 46 C32 28 56 19 76 26 C88 12 130 12 142 26 C170 19 193 34 190 55 C190 74 164 85 113 78 C105 88 97 98 88 106 C89 96 88 86 80 78 Z"
-              fill="none"
-              stroke="#a5b4fc"
+              fill="rgba(255, 255, 255, 0.96)"
+              stroke="#c7d2fe"
               strokeWidth="1.2"
-              strokeDasharray="3 2.5"
               strokeLinejoin="round"
             />
           </svg>
