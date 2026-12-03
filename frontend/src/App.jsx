@@ -209,6 +209,11 @@ const LegacyDashboardRedirect = () => {
 
 const SelfSettingsRoute = () => {
   const { role } = useAuth();
+  const location = useLocation();
+
+  if (role === ROLE_TEAM_LEAD && new URLSearchParams(location.search).get("tab") === "password") {
+    return <DeveloperSettingsPage />;
+  }
 
   return TESTER_PANEL_ROLES.includes(role) || hasWorkspaceMailAccess(role) ? (
     <UserSettingsPage />
