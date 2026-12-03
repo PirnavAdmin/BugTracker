@@ -693,9 +693,7 @@ const ProjectsPage = () => {
     }
 
     return projectList.filter((project) =>
-      isUserAssignedToProject(project, currentUserId, new Set(), {
-        includeCreatedBy: false,
-      })
+      isUserAssignedToProject(project, currentUserId)
     );
   }, [currentUserId, isManagerUser, rawProjects]);
 

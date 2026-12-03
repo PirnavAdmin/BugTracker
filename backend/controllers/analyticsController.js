@@ -224,7 +224,6 @@ const getAccessibleProjectIds = async (user) => {
   const projectAccessQuery = {
     workspaceId,
     $or: [
-      ...(user?.role === ROLE_MANAGER ? [] : [{ createdBy: userId }]),
       { manager: userId },
       { teamLead: userId },
       ...(teamProjectIds.length

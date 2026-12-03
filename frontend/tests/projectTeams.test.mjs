@@ -81,13 +81,7 @@ test("isUserAssignedToProject scopes strictly to membership, leadership, or open
   assert.equal(isUserAssignedToProject(projectA, "lead-1"), true);
   assert.equal(isUserAssignedToProject(projectA, "team-lead-2"), true);
   assert.equal(isUserAssignedToProject(projectB, "dev-1"), false);
-  assert.equal(isUserAssignedToProject(projectB, "manager-1"), true);
-  assert.equal(
-    isUserAssignedToProject(projectB, "manager-1", new Set(), {
-      includeCreatedBy: false,
-    }),
-    false
-  );
+  assert.equal(isUserAssignedToProject(projectB, "manager-1"), false);
   assert.equal(
     isUserAssignedToProject(projectB, "dev-1", new Set(["proj-b"])),
     true

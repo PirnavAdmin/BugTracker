@@ -19,8 +19,7 @@ export const isActiveProject = (project) => {
 export const isUserAssignedToProject = (
   project,
   userId,
-  openAssignedProjectIds = new Set(),
-  { includeCreatedBy = true } = {}
+  openAssignedProjectIds = new Set()
 ) => {
   if (!project || !userId) {
     return false;
@@ -28,7 +27,6 @@ export const isUserAssignedToProject = (
 
   const normalizedUserId = String(userId);
   const leadFields = [
-    ...(includeCreatedBy ? [project.createdBy] : []),
     project.manager,
     project.projectManager,
     project.teamLead,

@@ -1135,33 +1135,35 @@ test("getTeams restricts Manager users to teams they are members of", async () =
   }
 });
 
-test("buildProjectAccessQuery does not grant Manager project access from createdBy alone", async () => {
+test("buildProjectAccessQuery does not grant non-Admin roles project access from createdBy alone", async () => {
   const originalTeamMemberFind = TeamMember.find;
   const originalProjectMemberFind = ProjectMember.find;
-  const managerId = new mongoose.Types.ObjectId();
+  const userId = new mongoose.Types.ObjectId();
 
   TeamMember.find = () => ({ distinct: async () => [] });
   ProjectMember.find = () => ({ distinct: async () => [] });
 
   try {
-    const query = await buildProjectAccessQuery({
-      _id: managerId,
-      id: managerId,
-      role: "Manager",
-      workspaceId: "default",
-      tenantId: "TENANT_001",
-    });
+    for (const role of ["Manager", "Developer", "Tester", "Team Lead"]) {
+      const query = await buildProjectAccessQuery({
+        _id: userId,
+        id: userId,
+        role,
+        workspaceId: "default",
+        tenantId: "TENANT_001",
+      });
 
-    assert.equal(
-      query.$or.some((clause) => Object.prototype.hasOwnProperty.call(clause, "createdBy")),
-      false
-    );
-    assert.deepEqual(query.$or, [
-      { manager: managerId },
-      { projectManager: managerId },
-      { teamLead: managerId },
-      { qaLead: managerId },
-    ]);
+      assert.equal(
+        query.$or.some((clause) => Object.prototype.hasOwnProperty.call(clause, "createdBy")),
+        false
+      );
+      assert.deepEqual(query.$or, [
+        { manager: userId },
+        { projectManager: userId },
+        { teamLead: userId },
+        { qaLead: userId },
+      ]);
+    }
   } finally {
     TeamMember.find = originalTeamMemberFind;
     ProjectMember.find = originalProjectMemberFind;

@@ -3,7 +3,7 @@ const Project = require("../models/Project");
 const ProjectMember = require("../models/ProjectMember");
 const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
-const { ROLE_ADMIN, ROLE_MANAGER } = require("./roles");
+const { ROLE_ADMIN } = require("./roles");
 const { attachMembersToTeams, sanitizeUser } = require("./teamRelations");
 const { normalizeTenantId, withTenantFilter } = require("./tenant");
 const { normalizeWorkspaceId } = require("./workspace");
@@ -410,7 +410,6 @@ const buildProjectAccessQuery = async (user) => {
     ProjectMember.find({ userId }).distinct("projectId"),
   ]);
   const accessConditions = [
-    ...(user.role === ROLE_MANAGER ? [] : [{ createdBy: userId }]),
     { manager: userId },
     { projectManager: userId },
     { teamLead: userId },

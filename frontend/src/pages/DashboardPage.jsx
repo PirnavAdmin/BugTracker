@@ -2227,9 +2227,7 @@ const DashboardPage = () => {
     }
 
     return projectList.filter((project) =>
-      isUserAssignedToProject(project, dashboardUserId, new Set(), {
-        includeCreatedBy: false,
-      })
+      isUserAssignedToProject(project, dashboardUserId)
     );
   }, [allProjectsData, dashboardUserId, isManagerUser]);
   const allTeams = useMemo(() => {
