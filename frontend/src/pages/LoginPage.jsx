@@ -158,8 +158,8 @@ export default function LoginPage({ signup = false }) {
     const bugEl = bugRef.current;
     if (!bugEl) return;
     const rect = bugEl.getBoundingClientRect();
-    const bubbleWidth = Math.min(220, window.innerWidth - 24);
-    const bubbleHeight = 114;
+    const bubbleWidth = Math.min(244, window.innerWidth - 24);
+    const bubbleHeight = 122;
     const margin = 12;
     const bugCenterX = rect.left + rect.width / 2;
 
@@ -288,13 +288,13 @@ export default function LoginPage({ signup = false }) {
             />
           </svg>
           <span
-            className="absolute inset-x-6 text-center text-[13px] font-bold leading-tight text-slate-900"
+            className="absolute inset-x-8 text-center text-[13px] font-bold leading-tight text-slate-900"
             style={{
               top: bugBubble.placeBelow ? "56%" : "43%",
               transform: "translateY(-50%)",
             }}
           >
-            Oops! Wrong bug!
+            Oops! I&apos;m the wrong bug!
           </span>
         </div>
       ) : null}
