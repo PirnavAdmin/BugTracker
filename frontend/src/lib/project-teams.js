@@ -19,7 +19,8 @@ export const isActiveProject = (project) => {
 export const isUserAssignedToProject = (
   project,
   userId,
-  openAssignedProjectIds = new Set()
+  openAssignedProjectIds = new Set(),
+  { includeCreatedBy = true } = {}
 ) => {
   if (!project || !userId) {
     return false;
@@ -27,7 +28,7 @@ export const isUserAssignedToProject = (
 
   const normalizedUserId = String(userId);
   const leadFields = [
-    project.createdBy,
+    ...(includeCreatedBy ? [project.createdBy] : []),
     project.manager,
     project.projectManager,
     project.teamLead,
@@ -69,6 +70,25 @@ export const isUserAssignedToProject = (
   }
 
   return openAssignedProjectIds.has(resolveProjectId(project));
+};
+
+/** Checks whether a user belongs to a workspace team directly or as team lead. */
+export const isUserMemberOfTeam = (team, userId) => {
+  if (!team || !userId) {
+    return false;
+  }
+
+  const normalizedUserId = String(userId);
+  if (resolveUserId(team.lead) === normalizedUserId) {
+    return true;
+  }
+
+  return (
+    Array.isArray(team.members) &&
+    team.members.some(
+      (member) => resolveUserId(member?.user || member?.userId || member) === normalizedUserId
+    )
+  );
 };
 
 export const sortByName = (items = []) =>

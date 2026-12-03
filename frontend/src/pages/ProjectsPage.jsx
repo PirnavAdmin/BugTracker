@@ -102,7 +102,12 @@ import {
   hasAdminPanelAccess,
 } from "@/lib/roles";
 import { getWorkspaceScope } from "@/lib/workspace";
-import { getProjectTeams, resolveUserId } from "@/lib/project-teams";
+import {
+  getProjectTeams,
+  isUserAssignedToProject,
+  isUserMemberOfTeam,
+  resolveUserId,
+} from "@/lib/project-teams";
 import { matchesProjectName, normalizeProjectSearch } from "@/lib/project-search";
 import { cn, getInitials } from "@/lib/utils";
 import { ISSUE_TYPES, normalizeIssueType } from "@/lib/issues";
@@ -660,7 +665,7 @@ const ProjectsPage = () => {
   }, [location.pathname, location.state, navigate]);
 
   const {
-    data: projects = [],
+    data: rawProjects = [],
     isLoading: isProjectsLoading,
     error: projectsError,
   } = useQuery({
@@ -669,13 +674,40 @@ const ProjectsPage = () => {
   });
 
   const {
-    data: teams = [],
+    data: rawTeams = [],
     isLoading: isTeamsLoading,
     error: teamsError,
   } = useQuery({
     queryKey: ["teams", "project-attachments", workspaceScope],
     queryFn: () => fetchTeams(workspaceScope),
   });
+
+  const currentUserId = resolveUserId(user);
+  const isManagerUser = user?.role === ROLE_MANAGER;
+
+  const projects = useMemo(() => {
+    const projectList = Array.isArray(rawProjects) ? rawProjects : [];
+
+    if (!isManagerUser) {
+      return projectList;
+    }
+
+    return projectList.filter((project) =>
+      isUserAssignedToProject(project, currentUserId, new Set(), {
+        includeCreatedBy: false,
+      })
+    );
+  }, [currentUserId, isManagerUser, rawProjects]);
+
+  const teams = useMemo(() => {
+    const teamList = Array.isArray(rawTeams) ? rawTeams : [];
+
+    if (!isManagerUser) {
+      return teamList;
+    }
+
+    return teamList.filter((team) => isUserMemberOfTeam(team, currentUserId));
+  }, [currentUserId, isManagerUser, rawTeams]);
 
   const {
     data: users = [],
