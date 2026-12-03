@@ -492,7 +492,9 @@ const ProjectsPage = () => {
   const { projectId: routeProjectId } = useParams();
   const { user } = useAuth();
   const workspaceScope = getWorkspaceScope(user);
-  const [activeTab, setActiveTab] = useState("projects");
+  const [activeTab, setActiveTab] = useState(() =>
+    new URLSearchParams(location.search).get("tab") === "teams" ? "teams" : "projects"
+  );
   const [activeSidebarItem, setActiveSidebarItem] = useState(() => {
     if (routeProjectId) {
       return "ai-assist";
