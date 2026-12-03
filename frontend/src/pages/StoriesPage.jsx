@@ -24,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
+const PAGE_SIZES = [5, 10, 30, 50, 100];
+
 const StoriesPage = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -31,6 +33,8 @@ const StoriesPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { role } = useAuth();
   const [search, setSearch] = useState("");
+  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(1);
   const [projectId, setProjectId] = useState(searchParams.get("projectId") || "all");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const canCreateStory = ADMIN_PANEL_ROLES.includes(role) || hasTaskStoryLeadAccess(role);
@@ -75,6 +79,9 @@ const StoriesPage = () => {
       ) || null,
     [stories, storyId]
   );
+  const totalPages = Math.max(1, Math.ceil(filteredStories.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedStories = filteredStories.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   const createMutation = useMutation({
     mutationFn: createIssue,
@@ -149,7 +156,7 @@ const StoriesPage = () => {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => { setSearch(event.target.value); setPage(1); }}
             placeholder="Search Stories"
             className="pl-9"
           />
@@ -161,6 +168,7 @@ const StoriesPage = () => {
           onChange={(event) => {
             const nextProjectId = event.target.value;
             setProjectId(nextProjectId);
+            setPage(1);
             setSearchParams((currentParams) => {
               const nextParams = new URLSearchParams(currentParams);
 
@@ -204,7 +212,7 @@ const StoriesPage = () => {
             <span className="text-right">Action</span>
           </div>
           <div>
-            {filteredStories.map((story) => (
+            {pagedStories.map((story) => (
               <StoryCard
                 key={story._id}
                 story={story}
@@ -238,6 +246,19 @@ const StoriesPage = () => {
           }
         />
       )}
+
+      {!storyId && !storiesLoading && filteredStories.length ? (
+        <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600">
+          <span>Rows per page</span>
+          <select aria-label="Stories per page" className="field-select w-24" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
+            {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+          </select>
+          <span>{(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredStories.length)} of {filteredStories.length}</span>
+          <Button type="button" size="sm" variant="outline" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</Button>
+          <span>Page {currentPage} of {totalPages}</span>
+          <Button type="button" size="sm" variant="outline" disabled={currentPage >= totalPages} onClick={() => setPage((value) => Math.min(totalPages, value + 1))}>Next</Button>
+        </div>
+      ) : null}
 
       <IssueCreateDialog
         open={canCreateStory && isCreateOpen}
