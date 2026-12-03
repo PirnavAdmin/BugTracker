@@ -6,6 +6,7 @@ import TaskCard from "@/components/tasks/TaskCard";
 const TaskKanbanColumn = ({
   column,
   issues = [],
+  issueCount,
   activeIssueId = "",
   updatingId = "",
   onSelectIssue,
@@ -38,7 +39,7 @@ const TaskKanbanColumn = ({
         </div>
 
         <Badge className={cn("shrink-0 shadow-sm", column.badgeClassName)}>
-          {issues.length}
+          {issueCount ?? issues.length}
         </Badge>
       </div>
 

@@ -65,6 +65,7 @@ const STATUS_ONLY_TASK_FIELDS = new Set([
   "targetRelease",
   "futureRelease",
 ]);
+const PAGE_SIZES = [5, 10, 30, 50, 100];
 
 const TasksPage = () => {
   const queryClient = useQueryClient();
@@ -72,6 +73,8 @@ const TasksPage = () => {
   const [searchParams] = useSearchParams();
   const [selectedIssue, setSelectedIssue] = useState(null);
   const [taskScope, setTaskScope] = useState("mine");
+  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(1);
   const [progressFilters, setProgressFilters] = useState({
     projectId: "all",
     assigneeId: "all",
@@ -148,6 +151,10 @@ const TasksPage = () => {
       setTaskScope("team");
     }
   }, [isAdminRole, taskScope]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [taskScope, statusFilter, taskFilter, progressFilters]);
 
   useEffect(() => {
     if (!selectedIssue) {
@@ -267,6 +274,17 @@ const TasksPage = () => {
       return statusFiltered;
     },
     [isTeamProgressView, progressFilters.status, progressIssues, statusFilter, taskFilter]
+  );
+  const totalTaskPages = Math.max(1, Math.ceil(visibleTaskIssues.length / pageSize));
+  const currentTaskPage = Math.min(page, totalTaskPages);
+  const pagedTaskIssues = visibleTaskIssues.slice((currentTaskPage - 1) * pageSize, currentTaskPage * pageSize);
+  const taskStatusCounts = useMemo(
+    () => visibleTaskIssues.reduce((counts, issue) => {
+      const status = getTaskBoardStatus(issue);
+      counts[status] = (counts[status] || 0) + 1;
+      return counts;
+    }, {}),
+    [visibleTaskIssues]
   );
 
   const updateProgressFilter = (field, value) => {
@@ -477,7 +495,8 @@ const TasksPage = () => {
             ) : null}
             {progressIssues.length ? (
               <TaskKanbanBoard
-                issues={visibleTaskIssues}
+                issues={pagedTaskIssues}
+                issueCounts={taskStatusCounts}
                 updatingId={
                   updateTaskStatusMutation.isPending
                     ? updateTaskStatusMutation.variables?.id
@@ -514,6 +533,18 @@ const TasksPage = () => {
                 icon={<ListTodo className="h-5 w-5" />}
               />
             )}
+            {visibleTaskIssues.length ? (
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600 dark:text-slate-300">
+                <span>Rows per page</span>
+                <select aria-label="Tasks per page" className="field-select w-24" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
+                  {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                </select>
+                <span>{(currentTaskPage - 1) * pageSize + 1}–{Math.min(currentTaskPage * pageSize, visibleTaskIssues.length)} of {visibleTaskIssues.length}</span>
+                <Button type="button" size="sm" variant="outline" disabled={currentTaskPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</Button>
+                <span>Page {currentTaskPage} of {totalTaskPages}</span>
+                <Button type="button" size="sm" variant="outline" disabled={currentTaskPage >= totalTaskPages} onClick={() => setPage((value) => Math.min(totalTaskPages, value + 1))}>Next</Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       )}
