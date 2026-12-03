@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const bcrypt = require("bcrypt");
 const mongoose = require("mongoose");
 const User = require("../models/User");
+const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
 const UserEmailConfig = require("../models/UserEmailConfig");
 const {
@@ -13,8 +14,10 @@ const { sendWorkspaceEmail } = require("../services/emailService");
 const asyncHandler = require("../utils/asyncHandler");
 const {
   ROLE_ADMIN,
+  ROLE_MANAGER,
   isEligibleWorkspaceSenderRole,
 } = require("../utils/roles");
+const RESTRICTED_ADMIN_ROLES = [ROLE_ADMIN, ROLE_MANAGER];
 const {
   normalizeEmail,
   normalizeText,
@@ -160,9 +163,69 @@ const ensureAdminCanChangeRole = async ({ user, role, workspaceId }) => {
   }
 };
 
+/** Resolves distinct user IDs belonging to teams that the requesting manager is in. */
+const getManagerTeamMemberUserIds = async (reqUser, workspaceId) => {
+  const managerId = reqUser.id || reqUser._id;
+  const managerTeamIds = await TeamMember.find(
+    withTenantFilter({ userId: managerId }, reqUser)
+  ).distinct("teamId");
+
+  if (!managerTeamIds.length) {
+    return [];
+  }
+
+  const workspaceTeams = await Team.find(
+    withTenantFilter({ _id: { $in: managerTeamIds }, workspaceId }, reqUser)
+  ).distinct("_id");
+
+  if (!workspaceTeams.length) {
+    return [];
+  }
+
+  return TeamMember.find(
+    withTenantFilter({ teamId: { $in: workspaceTeams } }, reqUser)
+  ).distinct("userId");
+};
+
+const assertManagerCanAssignRole = (reqUser, role, res) => {
+  if (reqUser?.role === ROLE_MANAGER && RESTRICTED_ADMIN_ROLES.includes(role)) {
+    res.status(403);
+    throw new Error("Managers cannot assign Admin or Manager roles");
+  }
+};
+
+const assertManagerCanManageUser = async ({ reqUser, targetUser, workspaceId, res }) => {
+  if (reqUser?.role !== ROLE_MANAGER) {
+    return;
+  }
+
+  if (RESTRICTED_ADMIN_ROLES.includes(targetUser.role)) {
+    res.status(403);
+    throw new Error("Managers cannot manage Admin or Manager accounts");
+  }
+
+  const teamMemberUserIds = await getManagerTeamMemberUserIds(reqUser, workspaceId);
+  const isTeamMember = teamMemberUserIds.some(
+    (memberId) => String(memberId) === String(targetUser._id)
+  );
+
+  if (!isTeamMember) {
+    res.status(403);
+    throw new Error("Managers can only manage members of their teams");
+  }
+};
+
 const getManagedUsers = asyncHandler(async (req, res) => {
   const workspaceId = normalizeWorkspaceId(req.user.workspaceId);
   const workspaceFilter = withTenantFilter({ workspaceId }, req.user);
+  const isManager = req.user?.role === ROLE_MANAGER;
+
+  if (isManager) {
+    const teamMemberUserIds = await getManagerTeamMemberUserIds(req.user, workspaceId);
+    workspaceFilter._id = { $in: teamMemberUserIds };
+    workspaceFilter.role = { $nin: RESTRICTED_ADMIN_ROLES };
+  }
+
   const hasPagination =
     req.query.page !== undefined || req.query.limit !== undefined;
 
@@ -207,7 +270,7 @@ const getManagedUsers = asyncHandler(async (req, res) => {
   }
 
   if (role) {
-    filter.role = role;
+    filter.role = isManager && RESTRICTED_ADMIN_ROLES.includes(role) ? "__restricted__" : role;
   }
 
   const [totalUsers, roleRows] = await Promise.all([
@@ -264,6 +327,8 @@ const inviteUser = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error(`Role must be one of ${User.availableRoles.join(", ")}`);
   }
+
+  assertManagerCanAssignRole(req.user, role, res);
 
   const existingUser = await User.findOne({ email })
     .select("_id workspaceId tenantId")
@@ -354,6 +419,8 @@ const updateUserRole = asyncHandler(async (req, res) => {
     throw new Error(`Role must be one of ${User.availableRoles.join(", ")}`);
   }
 
+  assertManagerCanAssignRole(req.user, role, res);
+
   const user = await User.findOne(withTenantFilter({
     _id: userId,
     workspaceId,
@@ -363,6 +430,13 @@ const updateUserRole = asyncHandler(async (req, res) => {
     res.status(404);
     throw new Error("User not found in this workspace");
   }
+
+  await assertManagerCanManageUser({
+    reqUser: req.user,
+    targetUser: user,
+    workspaceId,
+    res,
+  });
 
   await ensureAdminCanChangeRole({ user, role, workspaceId });
 
@@ -443,6 +517,14 @@ const updateUser = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error(`Role must be one of ${User.availableRoles.join(", ")}`);
   }
+
+  assertManagerCanAssignRole(req.user, role, res);
+  await assertManagerCanManageUser({
+    reqUser: req.user,
+    targetUser: user,
+    workspaceId,
+    res,
+  });
 
   await ensureAdminCanChangeRole({ user, role, workspaceId });
 
@@ -529,6 +611,13 @@ const deleteUser = asyncHandler(async (req, res) => {
     throw new Error("User not found in this workspace");
   }
 
+  await assertManagerCanManageUser({
+    reqUser: req.user,
+    targetUser: user,
+    workspaceId,
+    res,
+  });
+
   if (user.role === ROLE_ADMIN) {
     const adminCount = await User.countDocuments(withTenantFilter({
       workspaceId,
@@ -562,6 +651,11 @@ const deleteUser = asyncHandler(async (req, res) => {
 });
 
 const importUsers = asyncHandler(async (req, res) => {
+  if (req.user?.role === ROLE_MANAGER) {
+    res.status(403);
+    throw new Error("Only admins can import users");
+  }
+
   const workspaceId = normalizeWorkspaceId(req.user.workspaceId);
   const tenantId = normalizeTenantId(req.user.tenantId);
 
