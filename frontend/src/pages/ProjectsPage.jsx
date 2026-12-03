@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+﻿import { Fragment, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ClipboardList,
   FolderKanban,
+  FolderOpen,
   FileText,
   GitBranch,
   GitCommit,
@@ -18,7 +19,6 @@ import {
   Layers3,
   Link2,
   LoaderCircle,
-  MoreHorizontal,
   Plus,
   Route,
   Rocket,
@@ -102,7 +102,12 @@ import {
   hasAdminPanelAccess,
 } from "@/lib/roles";
 import { getWorkspaceScope } from "@/lib/workspace";
-import { getProjectTeams, resolveUserId } from "@/lib/project-teams";
+import {
+  getProjectTeams,
+  isUserAssignedToProject,
+  isUserMemberOfTeam,
+  resolveUserId,
+} from "@/lib/project-teams";
 import { matchesProjectName, normalizeProjectSearch } from "@/lib/project-search";
 import { cn, getInitials } from "@/lib/utils";
 import { ISSUE_TYPES, normalizeIssueType } from "@/lib/issues";
@@ -660,7 +665,7 @@ const ProjectsPage = () => {
   }, [location.pathname, location.state, navigate]);
 
   const {
-    data: projects = [],
+    data: rawProjects = [],
     isLoading: isProjectsLoading,
     error: projectsError,
   } = useQuery({
@@ -669,13 +674,40 @@ const ProjectsPage = () => {
   });
 
   const {
-    data: teams = [],
+    data: rawTeams = [],
     isLoading: isTeamsLoading,
     error: teamsError,
   } = useQuery({
     queryKey: ["teams", "project-attachments", workspaceScope],
     queryFn: () => fetchTeams(workspaceScope),
   });
+
+  const currentUserId = resolveUserId(user);
+  const isManagerUser = user?.role === ROLE_MANAGER;
+
+  const projects = useMemo(() => {
+    const projectList = Array.isArray(rawProjects) ? rawProjects : [];
+
+    if (!isManagerUser) {
+      return projectList;
+    }
+
+    return projectList.filter((project) =>
+      isUserAssignedToProject(project, currentUserId, new Set(), {
+        includeCreatedBy: false,
+      })
+    );
+  }, [currentUserId, isManagerUser, rawProjects]);
+
+  const teams = useMemo(() => {
+    const teamList = Array.isArray(rawTeams) ? rawTeams : [];
+
+    if (!isManagerUser) {
+      return teamList;
+    }
+
+    return teamList.filter((team) => isUserMemberOfTeam(team, currentUserId));
+  }, [currentUserId, isManagerUser, rawTeams]);
 
   const {
     data: users = [],
@@ -1840,14 +1872,14 @@ const ProjectsPage = () => {
   }
 
   return (
-    <div className="h-full min-h-0 w-full overflow-hidden">
+    <div className="h-full min-h-0 w-full overflow-y-auto rounded-[20px] bg-slate-50/60 dark:bg-transparent lg:overflow-hidden">
       <ToastNotice toast={toast} onDismiss={() => setToast(null)} />
 
-      <div className="grid h-full min-h-0 w-full gap-4 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <aside className="min-h-0 min-w-0 overflow-hidden rounded-[20px] border border-slate-200/80 bg-white/90 p-2 shadow-[0_16px_40px_-30px_rgba(15,23,42,0.38)] backdrop-blur-sm">
-          <div className="sticky top-0 flex h-full min-h-0 flex-col gap-4 py-1">
+      <div className="grid min-h-full w-full gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="min-h-0 min-w-0 rounded-[20px] border border-slate-200/80 bg-white/95 p-3 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 lg:overflow-y-auto">
+          <div className="flex min-h-0 flex-col gap-4">
             <Button
-              className="h-10 w-full justify-center rounded-lg"
+              className="h-11 w-full justify-center rounded-xl"
               type="button"
               onClick={() => {
                 setIsCreateTeamDialogOpen(false);
@@ -1857,7 +1889,7 @@ const ProjectsPage = () => {
               <Plus className="h-4 w-4" />
               Create Project
             </Button>
-            <nav className="space-y-1" aria-label="Project page sidebar">
+            <nav className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:block lg:space-y-1" aria-label="Project page sidebar">
               {[
                 {
                   label: "All Projects",
@@ -1908,7 +1940,6 @@ const ProjectsPage = () => {
                   Icon: Sparkles,
                   iconTone: "text-violet-600",
                   active: activeSidebarItem === "ai-assist",
-                  highlight: true,
                   action: handleOpenAIAssist,
                 },
                 {
@@ -1920,9 +1951,10 @@ const ProjectsPage = () => {
                   action: () => updateActiveTab("teams", "teams"),
                 },
               ].map(({ label, Icon, active, action, highlight, iconTone }) => (
+                <Fragment key={label}>
+                {label === "Epics" ? <div role="separator" className="col-span-full my-2 border-t border-slate-200 dark:border-slate-700 lg:my-3" /> : null}
                 <button
-                  key={label}
-                  className={`group flex h-9 w-full items-center gap-2 rounded-lg border px-3 text-sm font-semibold transition ${
+                  className={`group flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${
                     active
                       ? highlight === "green"
                         ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-300"
@@ -1934,47 +1966,19 @@ const ProjectsPage = () => {
                         : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
                   }`}
                   type="button"
+                  aria-current={active ? "page" : undefined}
                   onClick={action}
                 >
                   <Icon className={`h-4 w-4 shrink-0 transition duration-200 group-hover:scale-110 group-hover:-rotate-3 ${active || highlight === "green" ? iconTone : "text-slate-600 dark:text-slate-400"}`} />
                   {label}
                 </button>
+                </Fragment>
               ))}
             </nav>
-
-            <div className="mt-auto rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 shadow-[0_2px_12px_rgba(0,0,0,.04)] dark:border-emerald-800/60 dark:bg-emerald-950/40">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-950 dark:text-slate-100">
-                <Users2 className="h-4 w-4 text-emerald-700 dark:text-emerald-300" />
-                Teams
-              </div>
-              <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
-                Organize people into workspace teams.
-              </p>
-              <Button
-                className={`mt-3 h-9 w-full rounded-lg ${activeTab === "teams" ? "border-emerald-300 bg-emerald-100 text-emerald-800" : "border-emerald-200 bg-white text-slate-700 hover:bg-emerald-50"}`}
-                type="button"
-                variant="outline"
-                onClick={() => updateActiveTab("teams", "teams")}
-              >
-                <Users2 className="h-4 w-4" />
-                Teams
-              </Button>
-              <Button
-                className="mt-2 h-9 w-full rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                type="button"
-                onClick={() => {
-                  setIsCreateDialogOpen(false);
-                  setIsCreateTeamDialogOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4" />
-                Create Team
-              </Button>
-            </div>
           </div>
         </aside>
 
-        <main className="min-h-0 min-w-0 overflow-hidden">
+        <main className="min-h-0 min-w-0 lg:overflow-hidden">
 
       {(isCreateDialogOpen || isCreateTeamDialogOpen) ? (
         <section className="h-full min-h-0 overflow-y-auto rounded-[20px] border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -2033,20 +2037,19 @@ const ProjectsPage = () => {
       {activeTab === "projects" && projectMode === "overview" && !isCreateDialogOpen && !isCreateTeamDialogOpen ? (
         <section
           aria-labelledby="projects-tab"
-          className="grid h-full min-h-0 min-w-0 w-full gap-4 xl:grid-cols-[320px_minmax(0,1fr)]"
+          className="grid min-h-0 min-w-0 w-full gap-4 md:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.15fr)] lg:h-full xl:grid-cols-[minmax(320px,0.8fr)_minmax(0,1.6fr)] 2xl:grid-cols-[400px_minmax(0,1fr)]"
           id="projects-panel"
           role="tabpanel"
         >
-          <aside className="flex min-h-0 min-w-0 flex-col gap-2">
-            <Card className="shrink-0 overflow-hidden rounded-[18px] border-[#EEF2F7] bg-white shadow-[0_2px_12px_rgba(0,0,0,.04)]">
-              <CardContent className="space-y-3 p-3">
+          <aside aria-labelledby="project-list-title" className="flex h-[min(65dvh,640px)] min-h-[320px] min-w-0 flex-col overflow-hidden rounded-[20px] border border-slate-200/80 bg-white shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 lg:h-full lg:min-h-0">
+              <div className="shrink-0 space-y-3 px-4 pb-3 pt-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h1 className="text-lg font-semibold tracking-tight text-slate-950">
+                    <h1 id="project-list-title" className="text-xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
                       Projects
                     </h1>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      {filteredProjects.length} of {projects.length} visible
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                      {filteredProjects.length} of {projects.length} projects
                     </p>
                   </div>
                 </div>
@@ -2056,20 +2059,20 @@ const ProjectsPage = () => {
                   <input
                     className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
                     placeholder="Search projects..."
+                    aria-label="Search projects"
                     value={projectSearch}
                     onChange={(event) => setProjectSearch(event.target.value)}
                   />
                 </div>
 
-              </CardContent>
-            </Card>
+              </div>
 
-            <div className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain pr-1 [scrollbar-color:rgba(148,163,184,.28)_transparent] [scrollbar-width:thin]">
+            <div role="region" aria-label="Project list" tabIndex={0} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-2 pb-3 pt-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500/50 [scrollbar-color:rgba(148,163,184,.35)_transparent] [scrollbar-width:thin]">
               {isProjectsLoading ? (
                 Array.from({ length: 6 }).map((_, index) => (
                   <Skeleton
                     key={`project-list-skeleton-${index}`}
-                    className="h-[50px] w-full rounded-xl"
+                    className="h-[108px] w-full rounded-2xl"
                   />
                 ))
               ) : filteredProjects.length ? (
@@ -2081,12 +2084,13 @@ const ProjectsPage = () => {
                   return (
                     <button
                       key={project._id}
-                      className={`group relative flex h-[60px] w-full items-center gap-2 rounded-xl border px-2.5 text-left transition ${
+                      className={`group flex min-h-[108px] w-full items-start gap-3 rounded-2xl border p-3 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 ${
                         isSelected
                           ? "border-[#B6D4FE] bg-[#E9F2FF] dark:border-blue-500/50 dark:bg-blue-950/50"
-                          : "border-transparent bg-white hover:border-[#B6D4FE] hover:bg-[#F3F8FF] hover:shadow-[0_4px_14px_rgba(37,99,235,0.10)] dark:border-transparent dark:bg-slate-900/90 dark:hover:border-slate-700 dark:hover:bg-slate-800/80"
+                          : "border-slate-200/80 bg-white hover:border-[#B6D4FE] hover:bg-[#F3F8FF] hover:shadow-[0_4px_14px_rgba(37,99,235,0.10)] dark:border-slate-700 dark:bg-slate-900/90 dark:hover:border-slate-600 dark:hover:bg-slate-800/80"
                       }`}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => {
                         if (routeProjectId) {
                           setSelectedProjectId(project._id);
@@ -2097,46 +2101,43 @@ const ProjectsPage = () => {
                       }}
                     >
                       <span
-                        className="absolute inset-y-2 left-0 w-1 rounded-full opacity-0 transition group-hover:opacity-100"
-                        style={{
-                          backgroundColor: themeColor,
-                          opacity: isSelected ? 1 : undefined,
-                        }}
-                      />
-                      <span
-                        className="ml-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold"
+                        aria-hidden="true"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-[var(--project-color)] dark:text-blue-200"
                         style={{
                           backgroundColor: `${themeColor}18`,
-                          color: themeColor,
+                          "--project-color": themeColor,
                         }}
                       >
                         {getProjectInitials(project)}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex min-w-0 items-center justify-between gap-2">
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <span className={cn(
-                            "block truncate text-sm font-semibold",
+                            "min-w-0 break-words text-sm font-semibold leading-5",
                             isSelected ? "text-blue-950 dark:text-blue-100" : "text-slate-950 dark:text-slate-100"
-                          )}>
+                          )} title={project.name}>
                             {project.name}
                           </span>
-                          <span className={cn(
-                            "shrink-0 text-[11px] font-semibold",
-                            isSelected ? "text-blue-700 dark:text-blue-300" : "text-slate-500 dark:text-slate-400"
-                          )}>
-                            {listProgress}%
+                          <span className={cn("shrink-0 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold", getStatusChipClassName(getProjectStatus(project)))}>
+                            {getProjectStatus(project)}
                           </span>
                         </span>
                         <span className={cn(
-                          "mt-1 flex flex-wrap items-center gap-1.5 text-[11px]",
+                          "mt-1 flex flex-wrap items-center gap-1.5 text-xs",
                           isSelected ? "text-blue-700/80 dark:text-blue-300/80" : "text-slate-500 dark:text-slate-400"
                         )}>
                           <span>{project.issueCount || 0} issues</span>
                           <span>/</span>
                           <span>{getProjectMemberCount(project)} members</span>
                         </span>
+                        <span className="mt-2 flex items-center gap-2">
+                          <span role="progressbar" aria-label={`${project.name} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={listProgress}
+                            className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                            <span className="block h-full rounded-full bg-blue-600 dark:bg-blue-400" style={{ width: `${listProgress}%` }} />
+                          </span>
+                          <span className="min-w-8 text-right text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">{listProgress}%</span>
+                        </span>
                       </span>
-                      <MoreHorizontal className="h-4 w-4 text-slate-400 opacity-0 transition group-hover:opacity-100 dark:text-slate-400" />
                     </button>
                   );
                 })
@@ -2150,7 +2151,7 @@ const ProjectsPage = () => {
             </div>
           </aside>
 
-          <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain pb-10 pr-1">
+          <div className={cn("min-h-0 min-w-0 overflow-y-auto overscroll-contain md:max-h-[min(65dvh,640px)] lg:max-h-none", selectedProject && "space-y-4 pb-10 pr-1")}>
             {selectedProject ? (
               <>
                 {projectPanelView !== "ai-assist" ? (
@@ -3234,8 +3235,12 @@ const ProjectsPage = () => {
                 ) : null}
               </>
             ) : !isProjectsLoading ? (
-              <div className="flex min-h-[260px] items-center justify-center rounded-[18px] border border-dashed border-slate-200 bg-white/80 px-6 text-center text-sm text-slate-500">
-                Select a project to view its details.
+              <div className="flex h-full min-h-[320px] flex-col items-center justify-center rounded-[20px] border border-slate-200/80 bg-white p-6 text-center shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 sm:p-8">
+                <span className="mb-5 inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-50 text-blue-500 dark:bg-blue-950/40 dark:text-blue-300">
+                  <FolderOpen className="h-10 w-10" aria-hidden="true" />
+                </span>
+                <h2 className="text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-100 sm:text-3xl">Select a project</h2>
+                <p className="mt-3 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400 sm:text-base">Choose a project to view its overview, teams, and progress.</p>
               </div>
             ) : null}
           </div>
@@ -3475,6 +3480,18 @@ const ProjectsPage = () => {
           id="teams-panel"
           role="tabpanel"
         >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl font-semibold text-slate-950 dark:text-slate-100">Teams</h1>
+            {canManageProjects ? (
+              <Button type="button" className="h-10 rounded-xl" onClick={() => {
+                setIsCreateDialogOpen(false);
+                setIsCreateTeamDialogOpen(true);
+              }}>
+                <Plus className="h-4 w-4" />
+                Create Team
+              </Button>
+            ) : null}
+          </div>
           {isTeamsLoading ? (
             <Skeleton className="h-12 w-full rounded-xl" />
           ) : (
@@ -3537,15 +3554,6 @@ const ProjectsPage = () => {
                   title="No teams yet. Create your first team."
                   description="Build workspace-specific teams to keep ownership, planning, and delivery clearer across projects."
                   icon={<Users2 className="h-5 w-5" />}
-                  action={
-                    <Button
-                      onClick={() => setIsCreateTeamDialogOpen(true)}
-                      type="button"
-                    >
-                      <Plus className="h-4 w-4" />
-                      Create Team
-                    </Button>
-                  }
                 />
               </div>
             )}

@@ -1062,3 +1062,108 @@ test("TENANT_002 cannot modify TENANT_001 sprint by id", async () => {
     Issue.exists = originalIssueExists;
   }
 });
+
+test("getTeams restricts Manager users to teams they are members of", async () => {
+  const originalTeamFind = Team.find;
+  const originalTeamMemberFind = TeamMember.find;
+  const managerId = new mongoose.Types.ObjectId();
+  const memberTeamId = new mongoose.Types.ObjectId();
+  const seenTeamFilters = [];
+
+  Team.find = (filter) => {
+    seenTeamFilters.push(filter);
+    return createQuery([{ _id: memberTeamId, name: "Assigned Team", workspaceId: "default" }]);
+  };
+
+  let emptyMembership = false;
+  TeamMember.find = () => {
+    const query = createQuery([]);
+    query.distinct = async () => (emptyMembership ? [] : [memberTeamId]);
+    return query;
+  };
+
+  try {
+    const memberRes = createResponse();
+    await invokeController(
+      getTeams,
+      {
+        user: {
+          _id: managerId,
+          id: managerId,
+          role: "Manager",
+          workspaceId: "default",
+          tenantId: "TENANT_001",
+        },
+        query: {},
+      },
+      memberRes
+    );
+
+    assert.equal(memberRes.statusCode, 200);
+    assert.deepEqual(seenTeamFilters, [
+      {
+        workspaceId: "default",
+        _id: { $in: [memberTeamId] },
+        tenantId: "TENANT_001",
+      },
+    ]);
+    assert.equal(memberRes.payload.length, 1);
+
+    emptyMembership = true;
+    const emptyRes = createResponse();
+    await invokeController(
+      getTeams,
+      {
+        user: {
+          _id: managerId,
+          id: managerId,
+          role: "Manager",
+          workspaceId: "default",
+          tenantId: "TENANT_001",
+        },
+        query: {},
+      },
+      emptyRes
+    );
+
+    assert.equal(emptyRes.statusCode, 200);
+    assert.deepEqual(emptyRes.payload, []);
+    assert.equal(seenTeamFilters.length, 1);
+  } finally {
+    Team.find = originalTeamFind;
+    TeamMember.find = originalTeamMemberFind;
+  }
+});
+
+test("buildProjectAccessQuery does not grant Manager project access from createdBy alone", async () => {
+  const originalTeamMemberFind = TeamMember.find;
+  const originalProjectMemberFind = ProjectMember.find;
+  const managerId = new mongoose.Types.ObjectId();
+
+  TeamMember.find = () => ({ distinct: async () => [] });
+  ProjectMember.find = () => ({ distinct: async () => [] });
+
+  try {
+    const query = await buildProjectAccessQuery({
+      _id: managerId,
+      id: managerId,
+      role: "Manager",
+      workspaceId: "default",
+      tenantId: "TENANT_001",
+    });
+
+    assert.equal(
+      query.$or.some((clause) => Object.prototype.hasOwnProperty.call(clause, "createdBy")),
+      false
+    );
+    assert.deepEqual(query.$or, [
+      { manager: managerId },
+      { projectManager: managerId },
+      { teamLead: managerId },
+      { qaLead: managerId },
+    ]);
+  } finally {
+    TeamMember.find = originalTeamMemberFind;
+    ProjectMember.find = originalProjectMemberFind;
+  }
+});

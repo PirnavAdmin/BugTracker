@@ -6,6 +6,7 @@ import {
   getProjectTeams,
   isActiveProject,
   isUserAssignedToProject,
+  isUserMemberOfTeam,
 } from "../src/lib/project-teams.js";
 
 test("getProjectTeams falls back to attachedTeams when teams are not present", () => {
@@ -71,6 +72,7 @@ test("isUserAssignedToProject scopes strictly to membership, leadership, or open
   };
   const projectB = {
     _id: "proj-b",
+    createdBy: "manager-1",
     teams: [{ _id: "t2", members: [{ _id: "dev-2" }] }],
   };
 
@@ -79,8 +81,29 @@ test("isUserAssignedToProject scopes strictly to membership, leadership, or open
   assert.equal(isUserAssignedToProject(projectA, "lead-1"), true);
   assert.equal(isUserAssignedToProject(projectA, "team-lead-2"), true);
   assert.equal(isUserAssignedToProject(projectB, "dev-1"), false);
+  assert.equal(isUserAssignedToProject(projectB, "manager-1"), true);
+  assert.equal(
+    isUserAssignedToProject(projectB, "manager-1", new Set(), {
+      includeCreatedBy: false,
+    }),
+    false
+  );
   assert.equal(
     isUserAssignedToProject(projectB, "dev-1", new Set(["proj-b"])),
     true
   );
+});
+
+test("isUserMemberOfTeam returns true only when user belongs to or leads the team", () => {
+  const team = {
+    _id: "team-1",
+    lead: { _id: "lead-1" },
+    members: [{ _id: "mgr-1", name: "Manager" }, { user: { _id: "dev-1" } }],
+  };
+
+  assert.equal(isUserMemberOfTeam(team, "mgr-1"), true);
+  assert.equal(isUserMemberOfTeam(team, "dev-1"), true);
+  assert.equal(isUserMemberOfTeam(team, "lead-1"), true);
+  assert.equal(isUserMemberOfTeam(team, "mgr-outside"), false);
+  assert.equal(isUserMemberOfTeam(null, "mgr-1"), false);
 });
