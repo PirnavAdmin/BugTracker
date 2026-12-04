@@ -1,5 +1,5 @@
 const asyncHandler = require("../utils/asyncHandler");
-const { hasTesterAccess, hasWorkspaceMailAccess } = require("../utils/roles");
+const { hasTesterAccess, hasWorkspaceMailAccess, ROLE_MANAGER } = require("../utils/roles");
 
 const mailSettingsAccess = asyncHandler(async (req, res, next) => {
   if (!req.user) {
@@ -7,9 +7,12 @@ const mailSettingsAccess = asyncHandler(async (req, res, next) => {
     throw new Error("Unauthorized");
   }
 
-  if (!hasWorkspaceMailAccess(req.user.role) && !hasTesterAccess(req.user.role)) {
+  if (
+    req.user.role === ROLE_MANAGER ||
+    (!hasWorkspaceMailAccess(req.user.role) && !hasTesterAccess(req.user.role))
+  ) {
     res.status(403);
-    throw new Error("Admin, manager, team lead, Q/A lead, or tester access required");
+    throw new Error("Admin, team lead, Q/A lead, or tester access required");
   }
 
   next();

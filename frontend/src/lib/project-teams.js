@@ -7,6 +7,88 @@ export const resolveTeamId = (team) => String(team?._id || team || "");
 
 export const resolveUserId = (user) => String(user?._id || user?.id || user || "");
 
+export const isActiveProject = (project) => {
+  if (!project || project.isCompleted) {
+    return false;
+  }
+
+  const normalizedStatus = String(project.status || "Active").trim().toLowerCase();
+  return !["completed", "archived"].includes(normalizedStatus);
+};
+
+export const isUserAssignedToProject = (
+  project,
+  userId,
+  openAssignedProjectIds = new Set()
+) => {
+  if (!project || !userId) {
+    return false;
+  }
+
+  const normalizedUserId = String(userId);
+  const leadFields = [
+    project.manager,
+    project.projectManager,
+    project.teamLead,
+    project.qaLead,
+  ];
+
+  if (leadFields.some((entry) => resolveUserId(entry) === normalizedUserId)) {
+    return true;
+  }
+
+  if (
+    Array.isArray(project.members) &&
+    project.members.some((member) => resolveUserId(member) === normalizedUserId)
+  ) {
+    return true;
+  }
+
+  if (
+    Array.isArray(project.projectMembers) &&
+    project.projectMembers.some(
+      (member) => resolveUserId(member?.user || member?.userId || member) === normalizedUserId
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    Array.isArray(project.teams) &&
+    project.teams.some(
+      (team) =>
+        resolveUserId(team?.lead) === normalizedUserId ||
+        (Array.isArray(team?.members) &&
+          team.members.some(
+            (member) => resolveUserId(member?.user || member?.userId || member) === normalizedUserId
+          ))
+    )
+  ) {
+    return true;
+  }
+
+  return openAssignedProjectIds.has(resolveProjectId(project));
+};
+
+/** Checks whether a user belongs to a workspace team directly or as team lead. */
+export const isUserMemberOfTeam = (team, userId) => {
+  if (!team || !userId) {
+    return false;
+  }
+
+  const normalizedUserId = String(userId);
+  if (resolveUserId(team.lead) === normalizedUserId) {
+    return true;
+  }
+
+  return (
+    Array.isArray(team.members) &&
+    team.members.some(
+      (member) => resolveUserId(member?.user || member?.userId || member) === normalizedUserId
+    )
+  );
+};
+
 export const sortByName = (items = []) =>
   [...items].sort((left, right) =>
     normalizeLabel(left?.name || "").localeCompare(normalizeLabel(right?.name || ""))

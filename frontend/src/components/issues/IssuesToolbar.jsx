@@ -96,13 +96,13 @@ const IssuesToolbar = ({
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_minmax(180px,1fr)_minmax(180px,1fr)_minmax(260px,1.2fr)_minmax(240px,1.45fr)_120px]">
-          <label className="space-y-2">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+        <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[minmax(140px,1fr)_minmax(130px,1fr)_minmax(140px,1fr)_minmax(290px,1.55fr)_minmax(190px,1.35fr)_auto]">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Project
             </span>
             <select
-              className="field-select"
+              className="field-select w-full min-w-0"
               value={filters.projectId}
               onChange={(event) => onProjectChange(event.target.value)}
             >
@@ -115,12 +115,12 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Team
             </span>
             <select
-              className="field-select"
+              className="field-select w-full min-w-0"
               value={filters.teamId}
               onChange={(event) => onTeamChange(event.target.value)}
               disabled={!teams.length}
@@ -134,12 +134,12 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Assignee
             </span>
             <select
-              className="field-select"
+              className="field-select w-full min-w-0"
               value={filters.assigneeId}
               onChange={(event) => onAssigneeChange(event.target.value)}
               disabled={isAssigneeDisabled || !assignees.length}
@@ -153,20 +153,20 @@ const IssuesToolbar = ({
             </select>
           </label>
 
-          <label className="space-y-2">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Created Date
             </span>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Input
-                className="px-3"
+                className="min-w-0 px-2.5 text-[13px]"
                 type="date"
                 aria-label="Created from"
                 value={filters.dateFrom}
                 onChange={(event) => onDateFromChange(event.target.value)}
               />
               <Input
-                className="px-3"
+                className="min-w-0 px-2.5 text-[13px]"
                 type="date"
                 aria-label="Created to"
                 value={filters.dateTo}
@@ -175,14 +175,14 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <label className="space-y-2">
-            <span className="text-xs uppercase tracking-[0.22em] text-gray-500">
+          <label className="min-w-0 space-y-2">
+            <span className="block text-xs uppercase tracking-[0.22em] text-gray-500">
               Filter Tasks
             </span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <Input
-                className="pl-11"
+                className="min-w-0 pl-11"
                 placeholder="Search issue key, title, epic, team, or assignee"
                 value={filters.search}
                 onChange={(event) => onSearchChange(event.target.value)}
@@ -190,18 +190,15 @@ const IssuesToolbar = ({
             </div>
           </label>
 
-          <div className="space-y-2">
-            <span className="block text-xs uppercase tracking-[0.22em] text-transparent">
-              Reset
-            </span>
+          <div className="min-w-0">
             <Button
-              className="h-11 w-full rounded-2xl"
+              className="h-11 w-full rounded-2xl px-4 whitespace-nowrap xl:w-auto"
               type="button"
               variant="outline"
               disabled={isResetDisabled}
               onClick={onResetFilters}
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw className="h-4 w-4 shrink-0" />
               Reset
             </Button>
           </div>

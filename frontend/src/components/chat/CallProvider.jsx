@@ -11,22 +11,29 @@ import {
   Camera,
   CameraOff,
   Hand,
+  LoaderCircle,
   Minus,
   Maximize2,
+  MessageSquare,
   Mic,
   MicOff,
   MonitorUp,
   Phone,
   PhoneOff,
+  Send,
   UsersRound,
+  Video,
 } from "lucide-react";
 import UserAvatar from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { useChatStore } from "@/lib/chatStore";
 import { getChatSocket } from "@/lib/socket";
+import { hasAdminPanelAccess } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 const CallContext = createContext(null);
+const EMPTY_CALL_MESSAGES = [];
 const getId = (value) => String(value?._id || value?.id || value || "");
 const getDescriptionKey = (description = {}) =>
   `${description.type || ""}:${description.sdp || ""}`;
@@ -51,6 +58,96 @@ const getCandidateSummary = (candidate = {}) => {
 const isLiveTrack = (track) => track?.readyState === "live";
 const hasLiveTrack = (stream, kind) =>
   Boolean(stream?.getTracks().some((track) => track.kind === kind && isLiveTrack(track)));
+
+const MEDIA_PERMISSION_STORAGE_PREFIX = "curecode_call_media_granted_";
+
+const setStoredMediaPermission = (callType, granted) => {
+  if (typeof window === "undefined") return;
+  try {
+    const key = `${MEDIA_PERMISSION_STORAGE_PREFIX}${callType === "video" ? "video" : "audio"}`;
+    if (granted) {
+      window.localStorage.setItem(key, "1");
+      if (callType === "video") {
+        window.localStorage.setItem(`${MEDIA_PERMISSION_STORAGE_PREFIX}audio`, "1");
+      }
+    } else {
+      window.localStorage.removeItem(key);
+      if (callType !== "video") {
+        window.localStorage.removeItem(`${MEDIA_PERMISSION_STORAGE_PREFIX}video`);
+      }
+    }
+  } catch {
+    // Ignore storage quota or privacy mode errors.
+  }
+};
+
+const getStoredMediaPermission = (callType) => {
+  if (typeof window === "undefined") return false;
+  try {
+    return (
+      window.localStorage.getItem(
+        `${MEDIA_PERMISSION_STORAGE_PREFIX}${callType === "video" ? "video" : "audio"}`
+      ) === "1"
+    );
+  } catch {
+    return false;
+  }
+};
+
+const queryBrowserMediaPermission = async (callType) => {
+  const needsVideo = callType === "video";
+
+  if (typeof navigator !== "undefined" && navigator.permissions?.query) {
+    try {
+      const queries = [navigator.permissions.query({ name: "microphone" })];
+      if (needsVideo) {
+        queries.push(navigator.permissions.query({ name: "camera" }));
+      }
+      const statuses = await Promise.all(queries);
+      const states = statuses.map((status) => status?.state);
+
+      if (states.every((state) => state === "granted")) {
+        setStoredMediaPermission(callType, true);
+        return { granted: true, denied: false };
+      }
+
+      if (states.some((state) => state === "denied")) {
+        setStoredMediaPermission(callType, false);
+        return { granted: false, denied: true };
+      }
+
+      if (states.some((state) => state === "prompt")) {
+        setStoredMediaPermission(callType, false);
+        return { granted: false, denied: false };
+      }
+    } catch {
+      // Fallback for browsers that do not support microphone/camera permission queries.
+    }
+  }
+
+  if (typeof navigator !== "undefined" && navigator.mediaDevices?.enumerateDevices) {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const hasAudioLabel = devices.some(
+        (device) => device.kind === "audioinput" && Boolean(device.label)
+      );
+      const hasVideoLabel =
+        !needsVideo ||
+        devices.some((device) => device.kind === "videoinput" && Boolean(device.label));
+
+      if (hasAudioLabel && hasVideoLabel) {
+        return { granted: true, denied: false };
+      }
+    } catch {
+      // Ignore enumerateDevices errors.
+    }
+  }
+
+  return { granted: getStoredMediaPermission(callType), denied: false };
+};
+
+const isPermissionDeniedError = (err) =>
+  err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError";
 const getVideoSender = (peer) =>
   peer
     ?.getSenders?.()
@@ -418,8 +515,12 @@ const getCallStatusLabel = (call, duration) => {
 
 export const CallProvider = ({ children }) => {
   const { token, user } = useAuth();
+  const sendChatMessage = useChatStore((state) => state.sendMessage);
   const [incomingCall, setIncomingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
+  const callConversationMessages = useChatStore((state) =>
+    state.messagesByConversation[getId(activeCall?.conversationId)] || EMPTY_CALL_MESSAGES
+  );
   const [channelCalls, setChannelCalls] = useState({});
   const [callPresence, setCallPresence] = useState({});
   const [presentingUsers, setPresentingUsers] = useState({});
@@ -435,6 +536,10 @@ export const CallProvider = ({ children }) => {
   const [screenSharers, setScreenSharers] = useState({});
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
+  const [callSidePanel, setCallSidePanel] = useState("");
+  const [callChatDraft, setCallChatDraft] = useState("");
+  const [callSetup, setCallSetup] = useState(null);
+  const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [peerStatuses, setPeerStatuses] = useState({});
   const peersRef = useRef(new Map());
   const pendingCandidatesRef = useRef(new Map());
@@ -446,7 +551,9 @@ export const CallProvider = ({ children }) => {
   const outboundVideoTrackRef = useRef(null);
   const stopRingtoneRef = useRef(null);
   const activeCallRef = useRef(null);
+  const endedChannelCallIdsRef = useRef(new Set());
   const callStartPendingRef = useRef(false);
+  const checkingPermissionRef = useRef(false);
   const screenRef = useRef(null);
   const callFrameRef = useRef(null);
   const stageRef = useRef(null);
@@ -729,6 +836,8 @@ export const CallProvider = ({ children }) => {
     setIsCameraOff(false);
     setIsSpeakerOff(false);
     setIsMinimized(false);
+    setCallSidePanel("");
+    setCallChatDraft("");
   }, [cleanupAllPeers, stopStreams]);
 
   const notifyIncomingCall = useCallback((call) => {
@@ -866,9 +975,13 @@ export const CallProvider = ({ children }) => {
             : cameraTrackRef.current;
         setIsCameraOff(!needsVideo || !cameraTrackRef.current);
         setLocalStream(new MediaStream(mergedStream.getTracks().filter(isLiveTrack)));
+        setStoredMediaPermission(callType, true);
         return mergedStream;
       } catch (mediaError) {
         callLog("local media request failed", mediaError);
+        if (isPermissionDeniedError(mediaError)) {
+          setStoredMediaPermission(callType, false);
+        }
         setError(
           callType === "video"
             ? "Camera or microphone permission was denied."
@@ -1147,13 +1260,84 @@ export const CallProvider = ({ children }) => {
     [cleanupPeer, getMedia, negotiatePeer, token, updateRemoteStream]
   );
 
+  const launchCallWithSetup = useCallback(
+    async (setup, { openSetupOnPermissionError = false } = {}) => {
+      if (!setup) return false;
+      const { mode, callType, conversation, call, meetingId = "", notifyMessage = "" } = setup;
+
+      try {
+        setError("");
+        await getMedia(callType);
+
+        if (mode === "join") {
+          setCallSetup(null);
+          setActiveCall({ ...call, scope: "group", status: "lobby" });
+          getChatSocket(token)?.emit("call:join", { callId: call.callId });
+          return true;
+        }
+
+        const isGroup = conversation.type !== "direct";
+        const receiver = (conversation.participants || []).find(
+          (participant) => getId(participant) !== getId(user)
+        );
+        const socket = getChatSocket(token);
+        if (!socket?.connected) {
+          setError("Chat connection is unavailable. Reconnect and try the call again.");
+          return false;
+        }
+
+        callStartPendingRef.current = true;
+        setCallSetup(null);
+        socket.emit(
+          "call:start",
+          {
+            conversationId: getId(conversation),
+            receiverId: isGroup ? undefined : getId(receiver),
+            callType,
+            meetingId: String(meetingId || ""),
+            notifyMessage: String(notifyMessage || ""),
+          },
+          (response) => {
+            callStartPendingRef.current = false;
+            if (!response?.ok) {
+              stopStreams();
+              setError(response?.error || "Unable to start call.");
+            }
+          }
+        );
+        return true;
+      } catch (mediaError) {
+        if (isPermissionDeniedError(mediaError)) {
+          setError("");
+          if (openSetupOnPermissionError) {
+            setCallSetup({ ...setup, permissionState: "denied" });
+          } else {
+            setCallSetup((current) =>
+              current
+                ? { ...current, permissionState: "denied" }
+                : { ...setup, permissionState: "denied" }
+            );
+          }
+        }
+        return false;
+      }
+    },
+    [getMedia, stopStreams, token, user]
+  );
+
   const startCall = useCallback(
     async ({ conversation, callType, meetingId = "", notifyMessage = "" }) => {
       if (!conversation) {
         return;
       }
 
-      if (callStartPendingRef.current || activeCallRef.current || incomingCall) {
+      if (
+        checkingPermissionRef.current ||
+        callStartPendingRef.current ||
+        activeCallRef.current ||
+        incomingCall ||
+        callSetup
+      ) {
         callLog("ignoring duplicate call start while another call is active", {
           pending: callStartPendingRef.current,
           activeCallId: activeCallRef.current?.callId || null,
@@ -1172,63 +1356,68 @@ export const CallProvider = ({ children }) => {
         return;
       }
 
-      setError("");
-      setIsCameraOff(callType !== "video");
-      callStartPendingRef.current = true;
+      checkingPermissionRef.current = true;
       try {
-        await getMedia(callType);
-      } catch (mediaError) {
-        callStartPendingRef.current = false;
-        return;
-      }
-      const socket = getChatSocket(token);
-      if (!socket?.connected) {
-        callStartPendingRef.current = false;
-        setError("Chat connection is unavailable. Reconnect and try the call again.");
-        stopStreams();
-        return;
-      }
-      socket.emit(
-        "call:start",
-        {
-          conversationId: getId(conversation),
-          receiverId: isGroup ? undefined : getId(receiver),
-          callType,
-          meetingId: String(meetingId || ""),
-          notifyMessage: String(notifyMessage || ""),
-        },
-        (response) => {
-          if (!response?.ok) {
-            callStartPendingRef.current = false;
-            stopStreams();
-            setError(response?.error || "Unable to start call.");
-          } else {
-            callStartPendingRef.current = false;
-          }
+        setError("");
+        setIsCameraOff(callType !== "video");
+        const setupPayload = { mode: "start", conversation, callType, meetingId, notifyMessage };
+        const permission = await queryBrowserMediaPermission(callType);
+
+        if (permission.granted) {
+          await launchCallWithSetup(setupPayload, { openSetupOnPermissionError: true });
+          return;
         }
-      );
+
+        setCallSetup({
+          ...setupPayload,
+          permissionState: permission.denied ? "denied" : "prompt",
+        });
+      } finally {
+        checkingPermissionRef.current = false;
+      }
     },
-    [getMedia, incomingCall, stopStreams, token, user]
+    [callSetup, incomingCall, launchCallWithSetup, user]
   );
 
   const joinCall = useCallback(
     async (call) => {
-      if (!call?.callId) {
+      if (!call?.callId || checkingPermissionRef.current || callSetup) {
         return;
       }
 
-      setError("");
-      setIsCameraOff((call.callType || "audio") !== "video");
-      await getMedia(call.callType || "audio");
-      setActiveCall({
-        ...call,
-        scope: "group",
-        status: "lobby",
-      });
-      getChatSocket(token)?.emit("call:join", { callId: call.callId });
+      checkingPermissionRef.current = true;
+      try {
+        setError("");
+        const callType = call.callType || "audio";
+        setIsCameraOff(callType !== "video");
+        const setupPayload = { mode: "join", call, callType };
+        const permission = await queryBrowserMediaPermission(callType);
+
+        if (permission.granted) {
+          await launchCallWithSetup(setupPayload, { openSetupOnPermissionError: true });
+          return;
+        }
+
+        setCallSetup({
+          ...setupPayload,
+          permissionState: permission.denied ? "denied" : "prompt",
+        });
+      } finally {
+        checkingPermissionRef.current = false;
+      }
     },
-    [getMedia, token]
+    [callSetup, launchCallWithSetup]
   );
+
+  const confirmCallSetup = useCallback(async () => {
+    if (!callSetup || isRequestingPermission) return;
+    setIsRequestingPermission(true);
+    try {
+      await launchCallWithSetup(callSetup);
+    } finally {
+      setIsRequestingPermission(false);
+    }
+  }, [callSetup, isRequestingPermission, launchCallWithSetup]);
 
   const acceptCall = useCallback(async () => {
     if (!incomingCall) {
@@ -1286,12 +1475,62 @@ export const CallProvider = ({ children }) => {
   }, [closeCallUi, token]);
 
   const endCall = useCallback(() => {
-    const callId = activeCallRef.current?.callId || incomingCall?.callId;
-    if (callId) {
-      getChatSocket(token)?.emit("call:end", { callId });
+    const call = activeCallRef.current || incomingCall;
+    if (!call?.callId) return;
+    const socket = getChatSocket(token);
+    if (!socket) {
+      setError("Chat connection is unavailable. Reconnect and try ending the call again.");
+      return;
     }
-    closeCallUi();
+
+    socket.emit("call:end", { callId: call.callId }, (result = {}) => {
+      if (!result.ok) {
+        setError(result.error || "Unable to end the call. Please try again.");
+        return;
+      }
+
+      if (call.scope === "group") {
+        endedChannelCallIdsRef.current.add(call.callId);
+        setChannelCalls((current) => {
+          const next = { ...current };
+          const conversationId = call.conversationId;
+          if (conversationId && next[conversationId]?.callId === call.callId) {
+            delete next[conversationId];
+          }
+          return next;
+        });
+      }
+      closeCallUi();
+    });
   }, [closeCallUi, incomingCall, token]);
+
+  const endGroupCallForAll = useCallback((call) => new Promise((resolve) => {
+    if (!call?.callId || call.scope !== "group") {
+      resolve(false);
+      return;
+    }
+    const socket = getChatSocket(token);
+    if (!socket) {
+      setError("Chat connection is unavailable. Reconnect and try ending the call again.");
+      resolve(false);
+      return;
+    }
+    socket.emit("call:end", { callId: call.callId }, (result = {}) => {
+      if (!result.ok) {
+        setError(result.error || "Unable to end the call. Please try again.");
+        resolve(false);
+        return;
+      }
+      endedChannelCallIdsRef.current.add(call.callId);
+      setChannelCalls((current) => {
+        const next = { ...current };
+        if (next[call.conversationId]?.callId === call.callId) delete next[call.conversationId];
+        return next;
+      });
+      if (activeCallRef.current?.callId === call.callId) closeCallUi();
+      resolve(true);
+    });
+  }), [closeCallUi, token]);
 
   const toggleMute = useCallback(() => {
     const nextMuted = !isMuted;
@@ -1496,11 +1735,18 @@ export const CallProvider = ({ children }) => {
         }));
       }
     };
-    const handleChannelActive = ({ call }) => {
-      setChannelCalls((current) => ({
-        ...current,
-        [call.conversationId]: call,
-      }));
+    const handleChannelActive = ({ call } = {}) => {
+      if (!call?.conversationId) return;
+      if (call.status !== "Active" || endedChannelCallIdsRef.current.has(call.callId)) {
+        setChannelCalls((current) => {
+          if (current[call.conversationId]?.callId !== call.callId) return current;
+          const next = { ...current };
+          delete next[call.conversationId];
+          return next;
+        });
+        return;
+      }
+      setChannelCalls((current) => ({ ...current, [call.conversationId]: call }));
     };
     const handlePresence = (payload = {}) => {
       setCallPresence(payload.presence || {});
@@ -1508,10 +1754,17 @@ export const CallProvider = ({ children }) => {
     };
     const handleParticipants = (payload = {}) => {
       if (payload.call?.conversationId) {
-        setChannelCalls((current) => ({
-          ...current,
-          [payload.call.conversationId]: payload.call,
-        }));
+        const call = payload.call;
+        if (call.status !== "Active" || endedChannelCallIdsRef.current.has(call.callId)) {
+          setChannelCalls((current) => {
+            if (current[call.conversationId]?.callId !== call.callId) return current;
+            const next = { ...current };
+            delete next[call.conversationId];
+            return next;
+          });
+        } else {
+          setChannelCalls((current) => ({ ...current, [call.conversationId]: call }));
+        }
       }
       if (payload.call?.callId === activeCallRef.current?.callId) {
         const nextParticipants = payload.participants || [];
@@ -1849,15 +2102,24 @@ export const CallProvider = ({ children }) => {
       });
     };
     const handleEnded = (payload = {}) => {
-      if (payload.conversationId) {
+      if (payload.scope === "group" && payload.callId) {
+        endedChannelCallIdsRef.current.add(payload.callId);
+      }
+      if (payload.conversationId || payload.callId) {
         setChannelCalls((current) => {
           const next = { ...current };
-          delete next[payload.conversationId];
+          const conversationId = payload.conversationId || Object.keys(next).find(
+            (id) => next[id]?.callId === payload.callId
+          );
+          if (conversationId && next[conversationId]?.callId === payload.callId) {
+            delete next[conversationId];
+          }
           return next;
         });
       }
       closeCallUi();
     };
+    const handleLeft = () => closeCallUi();
     const handleMissed = (payload) => {
       if ("Notification" in window && Notification.permission === "granted") {
         new Notification("Missed call", {
@@ -1942,7 +2204,7 @@ export const CallProvider = ({ children }) => {
     socket.on("call:ended", handleEnded);
     socket.on("call:rejected", handleEnded);
     socket.on("call:missed", handleMissed);
-    socket.on("call:left", handleEnded);
+    socket.on("call:left", handleLeft);
     socket.emit("call:presence:sync", {
       callId: activeCallRef.current?.callId,
       presenting: Boolean(screenRef.current?.getVideoTracks().some(isLiveTrack)),
@@ -1967,7 +2229,7 @@ export const CallProvider = ({ children }) => {
       socket.off("call:ended", handleEnded);
       socket.off("call:rejected", handleEnded);
       socket.off("call:missed", handleMissed);
-      socket.off("call:left", handleEnded);
+      socket.off("call:left", handleLeft);
       socket.off("connect", handleSocketReconnect);
       socket.off("disconnect", handleSocketDisconnect);
       setCallPresence({});
@@ -2014,10 +2276,12 @@ export const CallProvider = ({ children }) => {
       presentingUsers,
       channelCalls,
       error,
+      canAdminEndGroupCallForAll: hasAdminPanelAccess(user?.role),
+      endGroupCallForAll,
       startCall,
       joinCall,
     }),
-    [activeCall, callPresence, presentingUsers, channelCalls, error, joinCall, startCall]
+    [activeCall, callPresence, presentingUsers, channelCalls, error, endGroupCallForAll, joinCall, startCall, user?.role]
   );
 
   const participantById = useMemo(
@@ -2038,7 +2302,7 @@ export const CallProvider = ({ children }) => {
     activeCall &&
     (!isGroupCall ||
       getId(activeCall.createdBy || activeCall.callerId) === getId(user) ||
-      ["Admin", "Manager"].includes(user?.role));
+      hasAdminPanelAccess(user?.role));
   const joinedParticipantCount =
     participants.filter((item) => item.status === "Joined").length ||
     (remoteEntries.length + (activeCall ? 1 : 0));
@@ -2066,6 +2330,21 @@ export const CallProvider = ({ children }) => {
   const callTitle = isGroupCall
     ? activeCall?.channelName || "Group call"
     : activeCall?.peer?.name || "Call";
+  const callMessages = callConversationMessages.filter(
+    (message) => getId(message.conversationId) === getId(activeCall?.conversationId)
+  );
+  const sendInCallChat = async (event) => {
+    event.preventDefault();
+    const conversationId = getId(activeCall?.conversationId);
+    const message = callChatDraft.trim();
+    if (!conversationId || !message) return;
+    try {
+      const sent = await sendChatMessage({ conversationId, message, currentUser: user });
+      if (sent) setCallChatDraft("");
+    } catch {
+      setError("Unable to send your meeting message.");
+    }
+  };
   const waitingTitle = isGroupCall
     ? "Waiting for participants to join"
     : `Waiting for ${activeCall?.peer?.name || "participant"} to join`;
@@ -2261,6 +2540,125 @@ export const CallProvider = ({ children }) => {
           </div>
         </div>
       ) : null}
+      {callSetup ? (() => {
+        const isMeetingSetup = Boolean(callSetup.meetingId || callSetup.call?.meetingId);
+        const isVideoSetup = callSetup.callType === "video";
+        const isJoinSetup = callSetup.mode === "join";
+        const isPermissionDenied = callSetup.permissionState === "denied";
+
+        const setupTitle = isJoinSetup
+          ? isMeetingSetup
+            ? "Join meeting"
+            : isVideoSetup
+            ? "Join video call"
+            : "Join audio call"
+          : isMeetingSetup
+          ? "Start meeting"
+          : isVideoSetup
+          ? "Start video call"
+          : "Start audio call";
+
+        const setupDescription = isPermissionDenied
+          ? isVideoSetup
+            ? "Camera or microphone access is blocked. Allow permissions in your browser address bar, then try again."
+            : "Microphone access is blocked. Allow permission in your browser address bar, then try again."
+          : isVideoSetup
+          ? "Allow camera and microphone access to start calling. Once permitted, future calls connect directly."
+          : "Allow microphone access to start calling. Once permitted, future calls connect directly.";
+
+        const primaryLabel = isRequestingPermission
+          ? "Connecting..."
+          : isPermissionDenied
+          ? isJoinSetup
+            ? "Retry & Join"
+            : isMeetingSetup
+            ? "Retry & Start"
+            : "Retry & Start call"
+          : isJoinSetup
+          ? isMeetingSetup
+            ? "Allow & Join"
+            : "Allow & Join call"
+          : isMeetingSetup
+          ? "Allow & Start meeting"
+          : "Allow & Start call";
+
+        return (
+          <div className="fixed inset-0 z-[78] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="call-permission-title"
+              className="w-full max-w-[420px] overflow-hidden rounded-[28px] border border-slate-200/90 bg-white p-6 text-center text-slate-950 shadow-2xl dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 sm:p-7"
+            >
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-blue-50/90 ring-8 ring-blue-50/50 dark:bg-blue-950/50 dark:ring-blue-950/30">
+                <div className="flex h-14 w-14 items-center justify-center gap-1.5 rounded-full bg-gradient-to-br from-blue-500/15 to-blue-600/20 text-blue-600 shadow-inner dark:text-blue-400">
+                  {isVideoSetup ? (
+                    <Video className="h-6 w-6" />
+                  ) : (
+                    <>
+                      <Mic className="h-5 w-5" />
+                      <Phone className="h-4 w-4" />
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <h2 id="call-permission-title" className="mt-5 text-xl font-extrabold tracking-tight">
+                {setupTitle}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
+                {setupDescription}
+              </p>
+
+              <div className="mt-4 flex justify-center">
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold",
+                    isPermissionDenied
+                      ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                      : "border-amber-200/80 bg-amber-50/90 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300"
+                  )}
+                >
+                  {isPermissionDenied
+                    ? "Browser permission blocked"
+                    : "One-time browser permission"}
+                </span>
+              </div>
+
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-xl font-semibold"
+                  disabled={isRequestingPermission}
+                  onClick={() => {
+                    setCallSetup(null);
+                    setError("");
+                    stopStreams();
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  className="h-10 rounded-xl bg-gradient-to-r from-blue-500 to-blue-600 font-semibold text-white shadow-sm hover:from-blue-600 hover:to-blue-700"
+                  disabled={isRequestingPermission}
+                  onClick={confirmCallSetup}
+                >
+                  {isRequestingPermission ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : isVideoSetup ? (
+                    <Video className="h-4 w-4" />
+                  ) : (
+                    <Phone className="h-4 w-4" />
+                  )}
+                  <span>{primaryLabel}</span>
+                </Button>
+              </div>
+            </section>
+          </div>
+        );
+      })() : null}
       {activeCall && !isMinimized ? (
         <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/88 p-2 text-white backdrop-blur-sm sm:p-3">
           <div
@@ -2281,6 +2679,28 @@ export const CallProvider = ({ children }) => {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={cn("bg-white/10 text-white hover:bg-white/20 hover:text-white", callSidePanel === "chat" && "bg-blue-600")}
+                  onClick={() => setCallSidePanel((current) => current === "chat" ? "" : "chat")}
+                  title="Open meeting chat"
+                  aria-label="Open meeting chat"
+                >
+                  <MessageSquare className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">Chat</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={cn("bg-white/10 text-white hover:bg-white/20 hover:text-white", callSidePanel === "participants" && "bg-blue-600")}
+                  onClick={() => setCallSidePanel((current) => current === "participants" ? "" : "participants")}
+                  title="View participants"
+                  aria-label="View participants"
+                >
+                  <UsersRound className="h-4 w-4 sm:mr-1" /> <span className="hidden sm:inline">{joinedParticipantCount}</span>
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -2307,6 +2727,48 @@ export const CallProvider = ({ children }) => {
             </div>
 
             <div ref={stageRef} className="call-stage relative min-h-0 flex-1 overflow-hidden bg-slate-900">
+              {callSidePanel ? (
+                <aside className="absolute right-0 top-0 bottom-24 z-30 flex w-full max-w-sm flex-col border-l border-white/10 bg-slate-950/95 shadow-2xl backdrop-blur-xl sm:bottom-28">
+                  <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+                    <h3 className="font-bold">{callSidePanel === "chat" ? "Meeting chat" : "Participants"}</h3>
+                    <Button type="button" variant="ghost" size="icon" className="text-white hover:bg-white/10" onClick={() => setCallSidePanel("")} aria-label="Close panel"><Minus className="h-4 w-4" /></Button>
+                  </div>
+                  {callSidePanel === "participants" ? (
+                    <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+                      <div className="flex items-center justify-between rounded-xl bg-white/5 px-3 py-2 text-sm">
+                        <span className="truncate">{user?.name || "You"} (you)</span>
+                        <span className="text-xs text-emerald-300">{getId(activeCall?.createdBy || activeCall?.callerId) === getId(user) ? "Host" : "Joined"}</span>
+                      </div>
+                      {participants.filter((participant) => getId(participant.user) !== getId(user)).map((participant) => {
+                        const participantId = getId(participant.user);
+                        return (
+                          <div key={participantId} className="flex items-center justify-between gap-2 rounded-xl bg-white/5 px-3 py-2 text-sm">
+                            <span className="truncate">{participant.user?.name || "Member"}</span>
+                            <span className="shrink-0 text-xs text-white/55">{raisedHands[participantId] ? "Hand raised" : participant.status || "Invited"}</span>
+                          </div>
+                        );
+                      })}
+                      {!participants.length ? <p className="px-2 py-3 text-sm text-white/55">No other participants have joined yet.</p> : null}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+                        {callMessages.filter((message) => message?.metadata?.type !== "meeting").map((message) => (
+                          <div key={getId(message)} className="rounded-xl bg-white/8 px-3 py-2">
+                            <p className="text-xs font-bold text-blue-200">{message.sender?.name || message.senderName || (getId(message.senderId) === getId(user) ? "You" : "Teammate")}</p>
+                            <p className="mt-1 whitespace-pre-wrap break-words text-sm text-white/90">{message.message}</p>
+                          </div>
+                        ))}
+                        {!callMessages.length ? <p className="px-2 py-3 text-sm text-white/55">Messages sent here are also saved in this chat.</p> : null}
+                      </div>
+                      <form onSubmit={sendInCallChat} className="flex gap-2 border-t border-white/10 p-3">
+                        <input value={callChatDraft} onChange={(event) => setCallChatDraft(event.target.value)} placeholder="Message everyone" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 py-2 text-sm text-white outline-none placeholder:text-white/40 focus:border-blue-400" />
+                        <Button type="submit" size="icon" disabled={!callChatDraft.trim()} aria-label="Send meeting message"><Send className="h-4 w-4" /></Button>
+                      </form>
+                    </>
+                  )}
+                </aside>
+              ) : null}
               {isGroupCall && hasFeaturedShareLayout ? (
                 <div className="absolute inset-0 z-10 flex min-h-0 flex-col gap-3 bg-slate-900 p-2 sm:p-3 lg:flex-row">
                   <div className="min-h-[280px] flex-1">

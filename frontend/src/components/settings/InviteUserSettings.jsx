@@ -79,6 +79,7 @@ const InviteUserSettings = ({
   onRoleChange,
   onSubmit,
   recentInvite,
+  roleOptions = WORKSPACE_ROLE_OPTIONS,
 }) => {
   const [emailError, setEmailError] = useState("");
 
@@ -138,7 +139,7 @@ const InviteUserSettings = ({
             value={inviteRole}
             onChange={(event) => onRoleChange(event.target.value)}
           >
-            {WORKSPACE_ROLE_OPTIONS.map((role) => (
+            {roleOptions.map((role) => (
               <option key={role} value={role}>
                 {role}
               </option>

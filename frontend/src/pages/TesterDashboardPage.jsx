@@ -40,13 +40,19 @@ import {
   getIssueStatusLabel,
   getIssueStatusVariant,
   issueBelongsToTester,
+  isIssueClosed,
   isIssueOverdue,
   normalizeBugStatusForIssue,
   normalizeIssueStatus,
   resolveBugDetails,
   resolveIssueProjectId,
 } from "@/lib/issues";
-import { getProjectMembers, getProjectTeams, resolveUserId } from "@/lib/project-teams";
+import {
+  getProjectMembers,
+  getProjectTeams,
+  isActiveProject,
+  resolveUserId,
+} from "@/lib/project-teams";
 import { getLatestGitActivity } from "@/lib/delivery-workflow";
 import { hasTesterPanelAccess } from "@/lib/roles";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
@@ -186,6 +192,7 @@ const incrementMetrics = (metrics, issue) => {
 };
 
 const isTesterTeam = (team, testerId) =>
+  resolveUserId(team?.lead) === testerId ||
   (team?.members || []).some((member) => resolveUserId(member) === testerId);
 
 const getAssignedTeamsForTester = (project, testerId) =>
@@ -197,6 +204,7 @@ const isTesterProjectParticipant = (project, testerId) => {
   }
 
   const leadershipUsers = [
+    project?.createdBy,
     project?.projectManager,
     project?.manager,
     project?.teamLead,
@@ -211,15 +219,20 @@ const isTesterProjectParticipant = (project, testerId) => {
 };
 
 const buildTesterProject = (project, testerId, issues = []) => {
+  if (!isActiveProject(project)) {
+    return null;
+  }
+
   const assignedTeams = getAssignedTeamsForTester(project, testerId);
   const projectId = String(project?._id || "");
-  const hasOwnedBugInProject = issues.some(
+  const hasOpenOwnedBugInProject = issues.some(
     (issue) =>
       resolveIssueProjectId(issue) === projectId &&
+      !isIssueClosed(issue) &&
       issueBelongsToTester(issue, testerId)
   );
 
-  if (!assignedTeams.length && !isTesterProjectParticipant(project, testerId) && !hasOwnedBugInProject) {
+  if (!assignedTeams.length && !isTesterProjectParticipant(project, testerId) && !hasOpenOwnedBugInProject) {
     return null;
   }
 

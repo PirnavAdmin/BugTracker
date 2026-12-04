@@ -24,7 +24,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchScreenPermissions } from "@/lib/api";
 import { useChatStore } from "@/lib/chatStore";
-import { filterRoleNavigation, getRoleNavigation } from "@/lib/roles";
+import { filterRoleNavigation, getRoleNavigation, ROLE_DEVELOPER, ROLE_TEAM_LEAD } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import NotificationButton from "./NotificationButton";
 import ThemeToggle from "./ThemeToggle";
@@ -88,6 +88,7 @@ const resolveNavigationHref = (item, location) => {
 const Navbar = () => {
   const location = useLocation();
   const { user, logout } = useAuth();
+  const showPasswordShortcut = user?.role === ROLE_DEVELOPER || user?.role === ROLE_TEAM_LEAD;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const { data: screenPermissions = null } = useQuery({
     queryKey: ["screen-permissions", user?._id || "anonymous"],
@@ -333,8 +334,17 @@ const Navbar = () => {
                     onClick={closeMenu}
                     className="block w-full rounded-lg border border-blue-200/60 bg-blue-50 px-4 py-2.5 text-center text-sm font-medium text-blue-700 transition-all duration-200 hover:bg-blue-100 hover:border-blue-300"
                   >
-                    View Profile
+                    {showPasswordShortcut ? "Profile" : "View Profile"}
                   </NavLink>
+                  {showPasswordShortcut ? (
+                    <NavLink
+                      to="/settings?tab=password"
+                      onClick={closeMenu}
+                      className="block w-full rounded-lg border border-blue-200/60 bg-blue-50 px-4 py-2.5 text-center text-sm font-medium text-blue-700 transition-all duration-200 hover:bg-blue-100 hover:border-blue-300"
+                    >
+                      Change Password
+                    </NavLink>
+                  ) : null}
                 </div>
               </div>
 

@@ -201,23 +201,23 @@ const serializeScreenPermissions = (screenPermissions = {}) =>
   }, {});
 
 const requireOwnershipSettingsAccess = (req, res) => {
-  if (!hasAdminAccess(req.user?.role)) {
+  if (req.user?.role !== ROLE_ADMIN) {
     res.status(403);
-    throw new Error("Only admins and managers can manage module ownership");
+    throw new Error("Only admins can manage module ownership");
   }
 };
 
 const requireScreenPermissionSettingsAccess = (req, res) => {
-  if (!hasAdminAccess(req.user?.role)) {
+  if (req.user?.role !== ROLE_ADMIN) {
     res.status(403);
-    throw new Error("Only admins and managers can manage screen permissions");
+    throw new Error("Only admins can manage screen permissions");
   }
 };
 
 const requireAISettingsAccess = (req, res) => {
-  if (!hasAdminAccess(req.user?.role)) {
+  if (req.user?.role !== ROLE_ADMIN) {
     res.status(403);
-    throw new Error("Only admins and managers can manage AI settings");
+    throw new Error("Only admins can manage AI settings");
   }
 };
 

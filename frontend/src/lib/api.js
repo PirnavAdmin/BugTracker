@@ -1,4 +1,5 @@
 import axios from "axios";
+import { shouldClearSessionAfterUnauthorized } from "@/lib/auth-navigation";
 import {
   AUTH_SESSION_CLEARED_EVENT,
   clearStoredSession,
@@ -47,7 +48,10 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401) {
+    const authorization = error?.config?.headers?.get?.("Authorization") ||
+      error?.config?.headers?.Authorization || error?.config?.headers?.authorization;
+    if (error?.response?.status === 401 &&
+        shouldClearSessionAfterUnauthorized(authorization, readStoredSession())) {
       clearStoredSession();
 
       if (typeof window !== "undefined") {
@@ -1289,6 +1293,11 @@ export const createChatConversation = async (payload) => {
   return response.data?.conversation || response.data;
 };
 
+export const renameChatConversation = async (conversationId, name) => {
+  const response = await api.patch(`/chat/conversations/${conversationId}/name`, { name });
+  return response.data;
+};
+
 export const addChatConversationParticipants = async (conversationId, participants = []) => {
   const response = await api.post(`/chat/conversations/${conversationId}/participants`, {
     participants,
@@ -1324,6 +1333,11 @@ export const fetchChatMessages = async ({ conversationId, before, limit = 30 }) 
     }),
   });
   return response.data;
+};
+
+export const fetchChatActivity = async () => {
+  const response = await api.get("/chat/activity");
+  return response.data?.activities || [];
 };
 
 export const sendChatMessage = async (payload) => {

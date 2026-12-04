@@ -5,10 +5,17 @@ import {
   ChevronUp,
   Video,
   Check,
+  CirclePlus,
   Hash,
+  ImageIcon,
   Menu,
+  MessageCircle,
   MoreHorizontal,
   Phone,
+  PhoneOff,
+  Pencil,
+  Plus,
+  FileText,
   Pin,
   Search,
   Star,
@@ -57,6 +64,8 @@ const ChatHeader = memo(
   ({
     conversation,
     currentUserId,
+    activeTab = "chat",
+    onChangeTab,
     nextMeeting,
     onlineUsers,
     onJoinMeeting,
@@ -72,7 +81,35 @@ const ChatHeader = memo(
     searchMatchIndex = 0,
     searchMatchTotal = 0,
   }) => {
-    const { activeCall, callPresence, presentingUsers, channelCalls, joinCall, startCall } = useCall();
+    const { activeCall, callPresence, presentingUsers, channelCalls, joinCall, startCall, canAdminEndGroupCallForAll, endGroupCallForAll } = useCall();
+    const renameConversation = useChatStore((state) => state.renameConversation);
+    const [renameDialog, setRenameDialog] = useState(null);
+    const [renameDraft, setRenameDraft] = useState("");
+    const [renameError, setRenameError] = useState("");
+    const [isRenaming, setIsRenaming] = useState(false);
+    const renamePendingRef = useRef(false);
+    const canRename = conversation?.type === "group" && conversation?.canRename === true;
+    const handleRename = async (event) => {
+      event.preventDefault();
+      if (!renameDialog || !canRename || renamePendingRef.current) return;
+      const name = renameDraft.trim();
+      if (!name || name.length > 120) {
+        setRenameError("Chat name must contain 1 to 120 characters");
+        return;
+      }
+      renamePendingRef.current = true;
+      setIsRenaming(true);
+      setRenameError("");
+      try {
+        await renameConversation(renameDialog.id, name);
+        setRenameDialog(null);
+      } catch (error) {
+        setRenameError(error?.response?.data?.message || error?.message || "Unable to rename chat. Please try again.");
+      } finally {
+        renamePendingRef.current = false;
+        setIsRenaming(false);
+      }
+    };
     const addParticipantsToConversation = useChatStore(
       (state) => state.addParticipantsToConversation
     );
@@ -97,6 +134,8 @@ const ChatHeader = memo(
       }
     };
     const [isParticipantsOpen, setIsParticipantsOpen] = useState(false);
+    const [isMeetMenuOpen, setIsMeetMenuOpen] = useState(false);
+    const meetTriggerRef = useRef(null);
     const [participantQuery, setParticipantQuery] = useState("");
     const [participantResults, setParticipantResults] = useState([]);
     const [selectedParticipantIds, setSelectedParticipantIds] = useState([]);
@@ -118,6 +157,7 @@ const ChatHeader = memo(
     const isDirectCallAvailable =
       conversation?.type === "direct" && directUser && !activeCall && currentUserPresence !== "in-call";
     const activeChannelCall = channelCalls[getId(conversation)] || null;
+    const isJoiningActiveCall = Boolean(activeChannelCall && !activeCall);
     const groupJoinedCount = activeChannelCall?.activeParticipantIds?.length || 0;
     const presentingParticipants = participants.filter((participant) =>
       presentingUsers[getId(participant)] &&
@@ -171,6 +211,8 @@ const ChatHeader = memo(
 
     useEffect(() => {
       setIsActionsMenuOpen(false);
+      setRenameDialog(null);
+      setRenameError("");
       setClearDialogConversation(null);
       setClearError("");
     }, [conversation?._id]);
@@ -273,7 +315,7 @@ const ChatHeader = memo(
     };
 
     return (
-      <header className="flex min-h-[86px] shrink-0 items-center gap-3 border-b border-slate-200 bg-white/88 px-3 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-5">
+      <header className="flex min-h-[86px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white/88 px-3 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-5">
         <Button
           type="button"
           variant="ghost"
@@ -298,7 +340,44 @@ const ChatHeader = memo(
 
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h1 className="truncate text-base font-extrabold text-slate-950 dark:text-slate-100 sm:text-lg">{title}</h1>
+            <div className="flex min-w-0 items-center gap-1">
+              <h1 className="truncate text-base font-extrabold text-slate-950 dark:text-slate-100 sm:text-lg">{title}</h1>
+              {canRename ? (
+                <Dialog open={Boolean(renameDialog)} onOpenChange={(open) => {
+                  if (isRenaming) return;
+                  setRenameError("");
+                  setRenameDraft(title);
+                  setRenameDialog(open ? { id: getId(conversation) } : null);
+                }}>
+                  <DialogTrigger asChild>
+                    <Button type="button" variant="ghost" size="icon"
+                      className="h-8 w-8 shrink-0 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                      disabled={isRenaming} title="Edit name" aria-label="Edit name">
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-sm" onEscapeKeyDown={(event) => { if (isRenaming) event.preventDefault(); }}>
+                    <form onSubmit={handleRename} aria-busy={isRenaming}>
+                      <DialogHeader>
+                        <DialogTitle>Edit chat name</DialogTitle>
+                        <DialogDescription>Change the shared chat display name for all participants.</DialogDescription>
+                      </DialogHeader>
+                      <label htmlFor="chat-rename-name" className="mt-4 block text-sm font-medium">Chat name</label>
+                      <Input id="chat-rename-name" value={renameDraft} maxLength={120} autoFocus
+                        disabled={isRenaming} aria-invalid={Boolean(renameError)}
+                        aria-describedby={renameError ? "chat-rename-error" : undefined}
+                        onChange={(event) => { setRenameDraft(event.target.value); setRenameError(""); }} />
+                      {renameError ? <p id="chat-rename-error" role="alert" className="mt-2 text-sm text-rose-600">{renameError}</p> : null}
+                      {isRenaming ? <p role="status" className="mt-2 text-sm text-slate-500">Saving name…</p> : null}
+                      <DialogFooter className="mt-4">
+                        <Button type="button" variant="outline" disabled={isRenaming} onClick={() => setRenameDialog(null)}>Cancel</Button>
+                        <Button type="submit" disabled={isRenaming || !renameDraft.trim()}>{isRenaming ? "Saving…" : "Save"}</Button>
+                      </DialogFooter>
+                    </form>
+                  </DialogContent>
+                </Dialog>
+              ) : null}
+            </div>
             <Badge
               variant={conversation?.type === "direct" ? "success" : "default"}
               className="shrink-0"
@@ -335,6 +414,37 @@ const ChatHeader = memo(
 
         </div>
 
+        <nav
+          aria-label="Conversation views"
+          role="tablist"
+          className="order-3 flex w-full items-center justify-center gap-5 border-t border-slate-100 pt-2 md:order-none md:w-auto md:justify-start md:border-t-0 md:pt-0"
+        >
+          {[
+            ["chat", "Chat", MessageCircle],
+            ["files", "Files", FileText],
+            ["photos", "Photos", ImageIcon],
+          ].map(([tab, label, Icon]) => (
+            <button
+              key={tab}
+              id={`conversation-tab-${tab}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab}
+              aria-controls="conversation-view-panel"
+              onClick={() => onChangeTab?.(tab)}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-2 border-b-2 px-1 py-2 text-sm font-semibold transition-colors",
+                activeTab === tab
+                  ? "border-blue-600 text-slate-950 dark:text-white"
+                  : "border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </nav>
+
         <div className="relative flex shrink-0 items-center gap-2">
           {conversation?.type === "direct" ? (
             <>
@@ -342,66 +452,104 @@ const ChatHeader = memo(
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                className="h-9 w-9 shrink-0 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800"
                 onClick={() => startCall({ conversation, callType: "audio" })}
                 disabled={!isDirectCallAvailable}
                 title="Audio call"
-                aria-label="Audio call"
+                aria-label="Start audio call"
               >
-                <Phone className="h-4 w-4" />
+                <Phone className="h-5 w-5" />
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                className="h-9 w-9 shrink-0 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-blue-600 dark:text-slate-300 dark:hover:bg-slate-800"
                 onClick={() => startCall({ conversation, callType: "video" })}
                 disabled={!isDirectCallAvailable}
-                title="Start video call"
+                title="Video call"
                 aria-label="Start video call"
               >
-                <Video className="h-4 w-4" />
+                <Video className="h-5 w-5" />
               </Button>
             </>
           ) : (
-            <>
-              {activeChannelCall && !activeCall ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm hover:from-blue-600 hover:to-blue-700"
-                  onClick={() => joinCall(activeChannelCall)}
-                >
-                  <Phone className="h-4 w-4" />
-                  Join
-                </Button>
-              ) : null}
+            <div className="relative flex shrink-0 items-center">
               <Button
                 type="button"
-                variant="outline"
                 size="sm"
-                className="hidden border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-100 sm:inline-flex"
-                onClick={() => startCall({ conversation, callType: "audio" })}
-                disabled={!isGroupCallAvailable}
-              >
-                <Phone className="h-4 w-4" />
-                Audio
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="hidden border-slate-300 text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-100 sm:inline-flex"
-                onClick={() => startCall({ conversation, callType: "video" })}
-                title="Start video call"
-                aria-label="Start video call"
-                disabled={!isGroupCallAvailable}
+                className={cn(
+                  "rounded-r-none",
+                  isJoiningActiveCall
+                    ? "bg-blue-600 text-white hover:bg-blue-700"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                )}
+                onClick={() => isJoiningActiveCall
+                  ? joinCall(activeChannelCall)
+                  : startCall({ conversation, callType: "video" })}
+                disabled={activeChannelCall ? Boolean(activeCall) : !isGroupCallAvailable}
+                title={isJoiningActiveCall ? "Join meeting" : "Meet now"}
               >
                 <Video className="h-4 w-4" />
-                Video
+                <span className="hidden sm:inline">{isJoiningActiveCall ? "Join" : "Meet now"}</span>
               </Button>
-            </>
+              <Button
+                type="button"
+                size="icon"
+                className={cn(
+                  "h-9 w-8 rounded-l-none border-l",
+                  isJoiningActiveCall
+                    ? "border-blue-500 bg-blue-600 text-white hover:bg-blue-700"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                )}
+                ref={meetTriggerRef}
+                aria-label="Choose call type"
+                aria-expanded={isMeetMenuOpen}
+                onClick={() => setIsMeetMenuOpen((open) => !open)}
+              >
+                <ChevronDown className="h-4 w-4" />
+              </Button>
+              {isMeetMenuOpen ? (
+                <ChatActionsMenu triggerRef={meetTriggerRef} onClose={() => setIsMeetMenuOpen(false)}>
+                  <button type="button" role="menuitem" className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800" disabled={!isGroupCallAvailable} onClick={() => { setIsMeetMenuOpen(false); startCall({ conversation, callType: "audio" }); }}>
+                    <Phone className="h-4 w-4" /> Audio call
+                  </button>
+                </ChatActionsMenu>
+              ) : null}
+            </div>
           )}
+
+          {activeChannelCall && (
+            canAdminEndGroupCallForAll ||
+            getId(activeChannelCall.createdBy || activeChannelCall.callerId) === String(currentUserId)
+          ) ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="shrink-0"
+              onClick={() => {
+                if (window.confirm("End this call for everyone in the group?")) {
+                  endGroupCallForAll(activeChannelCall);
+                }
+              }}
+              title="End this group call for everyone"
+              aria-label="End this group call for everyone"
+            >
+              <PhoneOff className="h-4 w-4" />
+              <span className="hidden sm:inline">End for all</span>
+            </Button>
+          ) : null}
+
+          {conversation?.type !== "direct" ? (
+            <Button type="button" variant="ghost" className="h-9 shrink-0 gap-1.5 rounded-2xl border border-white/70 px-2.5 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900" onClick={() => setIsParticipantsOpen(true)} title="View and add participants" aria-label={`View and add participants (${participants.length})`}>
+              <span className="relative inline-flex h-5 w-5 items-center justify-center">
+                <UsersRound className="h-5 w-5" />
+                <CirclePlus className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              </span>
+              <span className="min-w-[1ch] text-xs font-semibold tabular-nums">{participants.length}</span>
+            </Button>
+          ) : null}
 
           {isSearchOpen ? (
             <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100/90 px-2.5 py-1 dark:border-slate-800 dark:bg-slate-900 sm:gap-2">
@@ -573,16 +721,6 @@ const ChatHeader = memo(
           </Dialog>
           {conversation?.type !== "direct" ? (
             <Dialog open={isParticipantsOpen} onOpenChange={setIsParticipantsOpen}>
-              <DialogTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="hidden shrink-0 rounded-2xl border border-white/70 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900 sm:inline-flex"
-                >
-                  <UsersRound className="h-5 w-5" />
-                </Button>
-              </DialogTrigger>
               <DialogContent className="max-w-lg">
                 <DialogHeader>
                   <DialogTitle>{title} participants</DialogTitle>

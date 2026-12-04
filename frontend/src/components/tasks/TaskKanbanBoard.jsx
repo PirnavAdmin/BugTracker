@@ -23,6 +23,7 @@ import {
 
 const TaskKanbanBoard = ({
   issues = [],
+  issueCounts = {},
   updatingId = "",
   onSelectIssue,
   onStatusChange,
@@ -159,6 +160,7 @@ const TaskKanbanBoard = ({
             key={column.key}
             column={column}
             issues={column.items}
+            issueCount={issueCounts[column.key] ?? column.items.length}
             activeIssueId={activeIssueId}
             updatingId={updatingId}
             onSelectIssue={onSelectIssue}

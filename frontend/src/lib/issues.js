@@ -447,6 +447,10 @@ export const normalizeBugLifecycleStatus = (
   );
   const token = explicitToken || rawToken || nestedToken;
 
+  if (rawToken === BUG_LIFECYCLE_STATUS.REJECTED) {
+    return BUG_LIFECYCLE_STATUS.REJECTED;
+  }
+
   if (BUG_LIFECYCLE_STATUS_VALUES.includes(token)) {
     return token;
   }

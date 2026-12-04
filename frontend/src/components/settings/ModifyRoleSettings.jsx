@@ -30,6 +30,7 @@ const ModifyRoleSettings = ({
   onNewRoleChange,
   onRoleSelectionChange,
   onSubmit,
+  roleOptions = WORKSPACE_ROLE_OPTIONS,
   roleUpdateMutation,
   selectedUser,
   selectedUserOption,
@@ -96,7 +97,7 @@ const ModifyRoleSettings = ({
             <option value="" disabled>
               Select a role
             </option>
-            {WORKSPACE_ROLE_OPTIONS.map((role) => (
+            {roleOptions.map((role) => (
               <option key={role} value={role}>
                 {role}
               </option>

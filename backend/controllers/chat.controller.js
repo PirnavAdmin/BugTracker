@@ -25,6 +25,7 @@ const {
 const { resolveMeetingWindow } = require("../utils/meetingWindow");
 const { formatDateTime } = require("../utils/dateTime");
 const { normalizeTenantId } = require("../utils/tenant");
+const { canRenameConversation } = require("../utils/chatRename");
 const { normalizeWorkspaceId } = require("../utils/workspace");
 const { ROLE_ADMIN, ROLE_MANAGER, ROLE_TEAM_LEAD } = require("../utils/roles");
 
@@ -77,7 +78,7 @@ fs.mkdirSync(chatAttachmentsRoot, {
   recursive: true,
 });
 
-const userSelect = "_id name email role designation avatarUrl workspaceId";
+const userSelect = "_id name email role designation avatarUrl workspaceId tenantId";
 const conversationPopulation = [
   { path: "participants", select: userSelect },
   { path: "createdBy", select: userSelect },
@@ -260,6 +261,7 @@ const serializeConversation = (conversation, { unreadCount = 0 } = {}) => {
 
   return {
     ...item,
+    name: item.type === "group" ? item.displayNameOverride || item.name : item.name,
     historyClearedAt: undefined,
     workspaceId: normalizeWorkspaceId(item.workspaceId),
     participants: (item.participants || []).map(serializeUser).filter(Boolean),
@@ -295,8 +297,10 @@ const visibleHistory = (conversation, userId) => {
   return { conversationId: conversation._id, deleted: false,
     ...(clearedAt ? { createdAt: { $gt: new Date(clearedAt) } } : {}) };
 };
-const serializeConversationForUser = async (conversation, userId, unreadCount = 0) => {
+const serializeConversationForUser = async (conversation, user, unreadCount = 0) => {
+  const userId = user?._id || user;
   const result = serializeConversation(conversation, { unreadCount });
+  result.canRename = canRenameConversation(conversation, user);
   result.clearedAt = clearedAtFor(conversation, userId);
   if (result.clearedAt) {
     const latest = await Message.findOne(visibleHistory(conversation, userId))
@@ -306,6 +310,49 @@ const serializeConversationForUser = async (conversation, userId, unreadCount = 
   }
   return result;
 };
+
+const renameConversation = asyncHandler(async (req, res) => {
+  if (!req.user) {
+    res.status(401);
+    throw new Error("Unauthorized");
+  }
+  if (!isValidObjectId(req.params.id)) {
+    res.status(400);
+    throw new Error("Invalid conversation id");
+  }
+  const conversation = await loadConversationForUser(req.params.id, req.user, { lean: true });
+  if (!conversation) {
+    res.status(404);
+    throw new Error("Conversation not found or inaccessible");
+  }
+  if (!canRenameConversation(conversation, req.user)) {
+    res.status(403);
+    throw new Error("You do not have permission to rename this conversation");
+  }
+  const rawName = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const name = sanitizeText(rawName, 121);
+  if (!name || rawName.length > 120 || name.length > 120) {
+    res.status(400);
+    throw new Error("Chat name must contain 1 to 120 characters");
+  }
+  // Do not update the entity name or conversation activity order.
+  const updated = await Conversation.findOneAndUpdate({
+    _id: conversation._id,
+    workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+    participants: req.user._id,
+  }, { $set: { displayNameOverride: name, nameUpdatedAt: new Date() } },
+  { new: true, runValidators: true, timestamps: false });
+  if (!updated) {
+    res.status(404);
+    throw new Error("Conversation not found or inaccessible");
+  }
+  const payload = { conversationId: objectIdString(updated._id), name: updated.displayNameOverride,
+    displayNameOverride: updated.displayNameOverride, nameUpdatedAt: updated.nameUpdatedAt };
+  for (const participant of conversation.participants) {
+    require("../socket").emitToUser(objectIdString(participant), "conversation_renamed", payload);
+  }
+  res.json(payload);
+});
 
 const clearConversationHistory = asyncHandler(async (req, res) => {
   ensureChatAccess(req, res);
@@ -582,7 +629,7 @@ const createMessageDocument = async ({
   const sanitizedClientMessageId = sanitizeText(clientMessageId, 120);
   const sanitizedMetadata =
     metadata && typeof metadata === "object" && !Array.isArray(metadata)
-      ? metadata
+      ? { ...metadata }
       : null;
 
   if (!sanitizedMessage && !sanitizedAttachments.length && !sanitizedMetadata) {
@@ -601,6 +648,13 @@ const createMessageDocument = async ({
     const error = new Error("Conversation not found or inaccessible");
     error.statusCode = 404;
     throw error;
+  }
+
+  if (Array.isArray(sanitizedMetadata?.mentions)) {
+    const participantIds = new Set(conversation.participants.map(objectIdString));
+    sanitizedMetadata.mentions = [...new Set(sanitizedMetadata.mentions
+      .map((mentionedId) => objectIdString(mentionedId?.userId || mentionedId))
+      .filter((mentionedId) => mentionedId && mentionedId !== objectIdString(sender._id) && participantIds.has(mentionedId)))];
   }
 
   if (sanitizedClientMessageId) {
@@ -792,7 +846,7 @@ const getConversations = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     conversations: await Promise.all(conversations.map((conversation) =>
-      serializeConversationForUser(conversation, req.user._id,
+      serializeConversationForUser(conversation, req.user,
         unreadCounts.get(String(conversation._id)) || 0))),
   });
 });
@@ -1020,7 +1074,7 @@ const createConversation = asyncHandler(async (req, res) => {
     });
 
     res.status(201).json({
-      conversation: await serializeConversationForUser(conversation, req.user._id),
+      conversation: await serializeConversationForUser(conversation, req.user),
     });
     return;
   }
@@ -1050,7 +1104,7 @@ const createConversation = asyncHandler(async (req, res) => {
     ).lean();
 
     res.status(201).json({
-      conversation: await serializeConversationForUser(populated, req.user._id),
+      conversation: await serializeConversationForUser(populated, req.user),
     });
     return;
   }
@@ -1080,7 +1134,7 @@ const createConversation = asyncHandler(async (req, res) => {
     ).lean();
 
     res.status(201).json({
-      conversation: await serializeConversationForUser(populated, req.user._id),
+      conversation: await serializeConversationForUser(populated, req.user),
     });
     return;
   }
@@ -1120,7 +1174,7 @@ const createConversation = asyncHandler(async (req, res) => {
   ).lean();
 
   res.status(201).json({
-    conversation: await serializeConversationForUser(populated, req.user._id),
+    conversation: await serializeConversationForUser(populated, req.user),
   });
 });
 
@@ -1210,7 +1264,7 @@ const addConversationParticipants = asyncHandler(async (req, res) => {
     ).lean();
 
     res.status(200).json({
-      conversation: await serializeConversationForUser(populatedConversation, req.user._id),
+      conversation: await serializeConversationForUser(populatedConversation, req.user),
     });
     return;
   }
@@ -1237,7 +1291,7 @@ const addConversationParticipants = asyncHandler(async (req, res) => {
   ).lean();
 
   res.status(200).json({
-    conversation: await serializeConversationForUser(populatedConversation, req.user._id),
+    conversation: await serializeConversationForUser(populatedConversation, req.user),
   });
 });
 
@@ -1294,7 +1348,7 @@ const removeConversationParticipant = asyncHandler(async (req, res) => {
   ).lean();
 
   res.status(200).json({
-    conversation: await serializeConversationForUser(populatedConversation, req.user._id),
+    conversation: await serializeConversationForUser(populatedConversation, req.user),
   });
 });
 
@@ -1316,7 +1370,7 @@ const getConversationById = asyncHandler(async (req, res) => {
   );
 
   res.status(200).json({
-    conversation: await serializeConversationForUser(conversation, req.user._id,
+    conversation: await serializeConversationForUser(conversation, req.user,
       unreadCounts.get(String(conversation._id)) || 0),
   });
 });
@@ -1378,6 +1432,97 @@ const getMessages = asyncHandler(async (req, res) => {
       nextCursor: hasMore ? messages[0]?.createdAt || null : null,
     },
   });
+});
+
+const getChatActivity = asyncHandler(async (req, res) => {
+  ensureChatAccess(req, res);
+  const userId = objectIdString(req.user._id);
+  const conversations = await Conversation.find({
+    workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+    participants: req.user._id,
+  })
+    .select("_id name type channelType projectId teamId historyClearedAt")
+    .lean();
+
+  if (!conversations.length) {
+    return res.status(200).json({ activities: [] });
+  }
+
+  const visibleConversationFilters = conversations.map((conversation) => {
+    const clearedAt = clearedAtFor(conversation, req.user._id);
+    return {
+      conversationId: conversation._id,
+      ...(clearedAt ? { createdAt: { $gt: new Date(clearedAt) } } : {}),
+    };
+  });
+  const messages = await Message.find({
+    deleted: false,
+    $and: [
+      { $or: visibleConversationFilters },
+      {
+        $or: [
+          { senderId: req.user._id, "metadata.reactions.0": { $exists: true } },
+          { "metadata.mentions": userId },
+        ],
+      },
+    ],
+  })
+    .populate("senderId", userSelect)
+    .sort({ updatedAt: -1, createdAt: -1 })
+    .limit(250)
+    .lean();
+
+  const conversationById = new Map(
+    conversations.map((conversation) => [objectIdString(conversation._id), conversation])
+  );
+  const activities = [];
+  messages.forEach((message) => {
+    const conversationId = objectIdString(message.conversationId);
+    const conversation = conversationById.get(conversationId);
+    const senderId = objectIdString(message.senderId);
+    const preview = String(message.message || "Attachment").slice(0, 180);
+    const conversationName =
+      conversation?.name || conversation?.projectId?.name || conversation?.teamId?.name ||
+      (conversation?.type === "direct" ? "Direct message" : "Group chat");
+
+    if (senderId === userId) {
+      (message.metadata?.reactions || []).forEach((reaction, index) => {
+        if (objectIdString(reaction?.userId) === userId) return;
+        activities.push({
+          id: `${objectIdString(message._id)}-reaction-${index}`,
+          type: "reaction",
+          actorName: reaction?.userName || "A teammate",
+          actorAvatar: "",
+          emoji: reaction?.emoji || "👍",
+          conversationId,
+          conversationName,
+          messageId: objectIdString(message._id),
+          messagePreview: preview,
+          createdAt: reaction?.createdAt || message.updatedAt || message.createdAt,
+        });
+      });
+    }
+
+    if (senderId !== userId && (message.metadata?.mentions || []).some(
+      (mentionedUserId) => objectIdString(mentionedUserId?.userId || mentionedUserId) === userId
+    )) {
+      activities.push({
+        id: `${objectIdString(message._id)}-mention-${userId}`,
+        type: "mention",
+        actorName: message.senderId?.name || "A teammate",
+        actorAvatar: message.senderId?.avatarUrl || "",
+        emoji: "",
+        conversationId,
+        conversationName,
+        messageId: objectIdString(message._id),
+        messagePreview: preview,
+        createdAt: message.createdAt,
+      });
+    }
+  });
+
+  activities.sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
+  res.status(200).json({ activities: activities.slice(0, 100) });
 });
 
 const downloadChatAttachment = asyncHandler(async (req, res) => {
@@ -2247,6 +2392,7 @@ const markConversationSeen = async ({ conversationId, user }) => {
 
 module.exports = {
   CHAT_ACCESS_ROLES,
+  renameConversation,
   clearConversationHistory,
   addConversationParticipants,
   removeConversationParticipant,
@@ -2263,6 +2409,7 @@ module.exports = {
   getAllMeetings,
   getMeetings,
   getMessages,
+  getChatActivity,
   handleQuickChatMessage,
   loadConversationForUser,
   markConversationSeen,

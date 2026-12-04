@@ -1,5 +1,6 @@
 const express = require("express");
 const { protect } = require("../middleware/authMiddleware");
+const { tenantCacheInvalidation } = require("../middleware/tenantCache");
 const {
   getTeams,
   getTeamById,
@@ -9,13 +10,15 @@ const {
   deleteTeam,
 } = require("../controllers/teamController");
 
+const TEAM_CACHE_RESOURCES = ["projects", "dashboard", "tasks", "bugs"];
+
 const router = express.Router();
 
 router.get("/", protect, getTeams);
-router.post("/", protect, createTeam);
+router.post("/", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), createTeam);
 router.get("/:id", protect, getTeamById);
-router.post("/:id/members", protect, addTeamMember);
-router.delete("/:id/members/:userId", protect, removeTeamMember);
-router.delete("/:id", protect, deleteTeam);
+router.post("/:id/members", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), addTeamMember);
+router.delete("/:id/members/:userId", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), removeTeamMember);
+router.delete("/:id", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), deleteTeam);
 
 module.exports = router;

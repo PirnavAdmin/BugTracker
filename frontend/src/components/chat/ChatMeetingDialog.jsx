@@ -228,6 +228,17 @@ const ChatMeetingDialog = ({
               >
                 Cancel
               </Button>
+              {mode === "create" ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-w-[140px] border-blue-200 text-blue-700 hover:bg-blue-50"
+                  disabled={isSaving}
+                  onClick={() => onSave({ startNow: true })}
+                >
+                  {isSaving ? "Starting..." : "Start now"}
+                </Button>
+              ) : null}
               <Button
                 type="submit"
                 className="min-w-[160px] bg-gradient-to-r from-blue-500 to-blue-600 px-6 text-white shadow-sm hover:from-blue-600 hover:to-blue-700"

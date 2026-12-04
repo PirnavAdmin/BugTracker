@@ -1009,7 +1009,9 @@ const buildProjectQuery = async (user) => {
   const workspaceId = normalizeWorkspaceId(user.workspaceId);
   const userId = user.id || user._id;
   const directlyAssignedProjectIds = await Issue.find({
-    assignee: userId,
+    isDeleted: { $ne: true },
+    status: { $nin: CLOSED_DETACH_STATUS_VALUES },
+    $or: [{ assignee: userId }, { assignees: userId }],
   }).distinct("projectId");
   const assignedProjectIds = directlyAssignedProjectIds.length
     ? await Project.find(withTenantFilter({
@@ -1615,6 +1617,10 @@ const updateProject = asyncHandler(async (req, res) => {
   if (Object.prototype.hasOwnProperty.call(req.body, "description")) {
     project.description =
       typeof req.body.description === "string" ? req.body.description.trim() : "";
+  }
+
+  if (Object.prototype.hasOwnProperty.call(req.body, "targetDate")) {
+    project.targetDate = normalizeOptionalDate(req.body.targetDate);
   }
 
   if (Object.prototype.hasOwnProperty.call(req.body, "status")) {

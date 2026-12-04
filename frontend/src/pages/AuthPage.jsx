@@ -149,33 +149,6 @@ const navItems = [
   { label: "Contact Sales", sectionId: "contact" },
 ];
 
-const getSafeRedirectPath = (search = "") => {
-  const redirect = new URLSearchParams(search).get("redirect") || "";
-
-  if (
-    !redirect ||
-    !redirect.startsWith("/") ||
-    redirect.startsWith("//") ||
-    redirect.includes("\\")
-  ) {
-    return "";
-  }
-
-  try {
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "http://localhost";
-    const parsedUrl = new URL(redirect, origin);
-
-    if (parsedUrl.origin !== origin || ["/login", "/auth", "/admin"].includes(parsedUrl.pathname)) {
-      return "";
-    }
-
-    return `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
-  } catch (error) {
-    return "";
-  }
-};
-
 const getAuthErrorMessage = (error) => {
   const message = error?.response?.data?.message;
 
@@ -322,12 +295,9 @@ const AuthPage = () => {
 
         setAuthSession(data, {
           rememberMe: shouldRemember,
+          freshLogin: true,
         });
-        navigate(
-          getSafeRedirectPath(location.search) ||
-            getDashboardPathByRole(data?.user?.role),
-          { replace: true }
-        );
+        navigate(getDashboardPathByRole(data?.user?.role), { replace: true, state: null });
         return;
       }
 
