@@ -18,10 +18,6 @@ import {
 } from "@/lib/passwordValidation";
 
 const emailValid = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-const safeRedirect = (search) => {
-  const value = new URLSearchParams(search).get("redirect") || "";
-  return value.startsWith("/") && !value.startsWith("//") && !value.includes("\\") ? value : "";
-};
 
 const Error = ({ error }) =>
   error ? (
@@ -44,15 +40,6 @@ export default function LoginPage({ signup = false }) {
   const location = useLocation();
   const isInactiveLogout = new URLSearchParams(location.search).get("reason") === "inactivity";
   const { setAuthSession } = useAuth();
-  const selectedPlan = (() => {
-    const params = new URLSearchParams(location.search);
-    const planId = params.get("plan");
-    const billingCycle = params.get("billingCycle");
-    return ["free", "starter", "professional", "business"].includes(planId) &&
-      ["monthly", "annual"].includes(billingCycle)
-      ? { planId, billingCycle }
-      : null;
-  })();
   const [mode, setMode] = useState(signup ? "signup" : "login");
   const [savedLogin] = useState(() => readRememberedLogin());
   const [remember, setRemember] = useState(() => Boolean(savedLogin?.email));
@@ -112,12 +99,8 @@ export default function LoginPage({ signup = false }) {
       } else if (!remember) {
         clearRememberedLogin();
       }
-      setAuthSession(data, { rememberMe: remember });
-      const billingTarget =
-        selectedPlan?.planId !== "free" && selectedPlan
-          ? `/settings/billing?plan=${selectedPlan.planId}&billingCycle=${selectedPlan.billingCycle}`
-          : getDashboardPathByRole(data?.user?.role);
-      navigate(safeRedirect(location.search) || billingTarget, { replace: true });
+      setAuthSession(data, { rememberMe: remember, freshLogin: true });
+      navigate(getDashboardPathByRole(data?.user?.role), { replace: true, state: null });
     },
   });
   const requestReset = useMutation({

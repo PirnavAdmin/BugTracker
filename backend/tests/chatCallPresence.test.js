@@ -52,6 +52,7 @@ const fixture = () => {
       setPresence: async ({ user, status }) => ({ userId: user._id, workspaceId: user.workspaceId, status }),
     },
     "./utils/workspace": { normalizeWorkspaceId: (value) => value || "default" },
+    "./utils/roles": { hasAdminAccess: (role) => ["Admin", "Manager"].includes(role) },
   };
   const module = { exports: {} };
   vm.runInNewContext(fs.readFileSync(require.resolve("../socket"), "utf8"), {

@@ -30,7 +30,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { WORKSPACE_ROLE_OPTIONS } from "@/lib/roles";
+import {
+  ROLE_ADMIN,
+  ROLE_MANAGER,
+  WORKSPACE_ROLE_OPTIONS,
+} from "@/lib/roles";
 import { cn, formatDate } from "@/lib/utils";
 import { fetchManagedUsers } from "@/lib/api";
 
@@ -148,8 +152,10 @@ const UsageMetricCard = ({
 
 const UsersSettings = ({
   activeFilter,
+  allowedRoles = WORKSPACE_ROLE_OPTIONS,
   currentUserId = "",
   deleteMutation,
+  hidePrivilegedRoles = false,
   onActiveFilterChange,
   updateMutation,
   usage,
@@ -180,6 +186,7 @@ const UsersSettings = ({
     queryKey: [
       "managed-users",
       "page",
+      currentUserId,
       activeFilter || USER_FILTER_KEY_ALL,
       searchTerm,
       page,
@@ -223,13 +230,13 @@ const UsersSettings = ({
     };
   }, [roleCounts]);
 
-  const summaryCards = useMemo(
-    () => [
+  const summaryCards = useMemo(() => {
+    const cards = [
       {
         key: USER_FILTER_KEY_ALL,
         label: "Total Users",
         count: stats.total,
-        description: "All workspace members",
+        description: hidePrivilegedRoles ? "Members of your teams" : "All workspace members",
       },
       {
         key: "Admin",
@@ -267,11 +274,24 @@ const UsersSettings = ({
         count: stats.testerCount,
         description: "QA and validation users",
       },
-    ],
-    [stats]
-  );
+    ];
 
-  const visibleUsers = users;
+    if (!hidePrivilegedRoles) {
+      return cards;
+    }
+
+    return cards.filter(
+      (card) => ![ROLE_ADMIN, ROLE_MANAGER].includes(card.key)
+    );
+  }, [hidePrivilegedRoles, stats]);
+
+  const visibleUsers = useMemo(
+    () =>
+      hidePrivilegedRoles
+        ? users.filter((user) => ![ROLE_ADMIN, ROLE_MANAGER].includes(user.role))
+        : users,
+    [hidePrivilegedRoles, users]
+  );
 
   const activeCard =
     summaryCards.find((card) => card.key === activeFilter) || summaryCards[0];
@@ -280,7 +300,9 @@ const UsersSettings = ({
     (activeFilter != null && activeFilter !== USER_FILTER_KEY_ALL);
   const activeLabel =
     !activeFilter || activeFilter === USER_FILTER_KEY_ALL
-      ? "Workspace Users"
+      ? hidePrivilegedRoles
+        ? "Team Members"
+        : "Workspace Users"
       : activeCard.label;
 
   const handleSearchSubmit = (event) => {
@@ -724,7 +746,7 @@ const UsersSettings = ({
                     value={editForm.role}
                     onChange={(event) => handleEditFieldChange("role", event.target.value)}
                   >
-                    {WORKSPACE_ROLE_OPTIONS.map((role) => (
+                    {allowedRoles.map((role) => (
                       <option key={role} value={role}>
                         {role}
                       </option>

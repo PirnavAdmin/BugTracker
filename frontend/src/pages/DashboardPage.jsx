@@ -53,6 +53,11 @@ import { useChatStore } from "@/lib/chatStore";
 import { getChatSocket } from "@/lib/socket";
 import { ROLE_MANAGER } from "@/lib/roles";
 import {
+  isUserAssignedToProject,
+  isUserMemberOfTeam,
+  resolveUserId,
+} from "@/lib/project-teams";
+import {
   ISSUE_STATUS,
   ISSUE_TYPES,
   getCriticalIssues,
@@ -2212,14 +2217,28 @@ const DashboardPage = () => {
 
     return { byId, byEmail, byName };
   }, [users]);
-  const allProjects = useMemo(
-    () => (Array.isArray(allProjectsData) ? allProjectsData : []),
-    [allProjectsData]
-  );
-  const allTeams = useMemo(
-    () => (Array.isArray(allTeamsData) ? allTeamsData : []),
-    [allTeamsData]
-  );
+  const dashboardUserId = resolveUserId(user);
+  const isManagerUser = user?.role === ROLE_MANAGER;
+  const allProjects = useMemo(() => {
+    const projectList = Array.isArray(allProjectsData) ? allProjectsData : [];
+
+    if (!isManagerUser) {
+      return projectList;
+    }
+
+    return projectList.filter((project) =>
+      isUserAssignedToProject(project, dashboardUserId)
+    );
+  }, [allProjectsData, dashboardUserId, isManagerUser]);
+  const allTeams = useMemo(() => {
+    const teamList = Array.isArray(allTeamsData) ? allTeamsData : [];
+
+    if (!isManagerUser) {
+      return teamList;
+    }
+
+    return teamList.filter((team) => isUserMemberOfTeam(team, dashboardUserId));
+  }, [allTeamsData, dashboardUserId, isManagerUser]);
   const upcomingMeetings = useMemo(
     () =>
       meetings

@@ -410,7 +410,6 @@ const buildProjectAccessQuery = async (user) => {
     ProjectMember.find({ userId }).distinct("projectId"),
   ]);
   const accessConditions = [
-    { createdBy: userId },
     { manager: userId },
     { projectManager: userId },
     { teamLead: userId },

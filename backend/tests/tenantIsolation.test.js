@@ -37,7 +37,11 @@ const {
   getTeamById,
   getTeams,
 } = require("../controllers/teamController");
-const { getManagedUsers } = require("../controllers/userController");
+const {
+  getManagedUsers,
+  inviteUser,
+  updateUserRole,
+} = require("../controllers/userController");
 const {
   buildProjectAccessQuery,
   getProjectIdsForUserThroughTenantTeams,
@@ -1060,5 +1064,277 @@ test("TENANT_002 cannot modify TENANT_001 sprint by id", async () => {
     Sprint.findById = originalSprintFindById;
     Project.findOne = originalProjectFindOne;
     Issue.exists = originalIssueExists;
+  }
+});
+
+test("getTeams restricts Manager users to teams they are members of", async () => {
+  const originalTeamFind = Team.find;
+  const originalTeamMemberFind = TeamMember.find;
+  const managerId = new mongoose.Types.ObjectId();
+  const memberTeamId = new mongoose.Types.ObjectId();
+  const seenTeamFilters = [];
+
+  Team.find = (filter) => {
+    seenTeamFilters.push(filter);
+    return createQuery([{ _id: memberTeamId, name: "Assigned Team", workspaceId: "default" }]);
+  };
+
+  let emptyMembership = false;
+  TeamMember.find = () => {
+    const query = createQuery([]);
+    query.distinct = async () => (emptyMembership ? [] : [memberTeamId]);
+    return query;
+  };
+
+  try {
+    const memberRes = createResponse();
+    await invokeController(
+      getTeams,
+      {
+        user: {
+          _id: managerId,
+          id: managerId,
+          role: "Manager",
+          workspaceId: "default",
+          tenantId: "TENANT_001",
+        },
+        query: {},
+      },
+      memberRes
+    );
+
+    assert.equal(memberRes.statusCode, 200);
+    assert.deepEqual(seenTeamFilters, [
+      {
+        workspaceId: "default",
+        _id: { $in: [memberTeamId] },
+        tenantId: "TENANT_001",
+      },
+    ]);
+    assert.equal(memberRes.payload.length, 1);
+
+    emptyMembership = true;
+    const emptyRes = createResponse();
+    await invokeController(
+      getTeams,
+      {
+        user: {
+          _id: managerId,
+          id: managerId,
+          role: "Manager",
+          workspaceId: "default",
+          tenantId: "TENANT_001",
+        },
+        query: {},
+      },
+      emptyRes
+    );
+
+    assert.equal(emptyRes.statusCode, 200);
+    assert.deepEqual(emptyRes.payload, []);
+    assert.equal(seenTeamFilters.length, 1);
+  } finally {
+    Team.find = originalTeamFind;
+    TeamMember.find = originalTeamMemberFind;
+  }
+});
+
+test("buildProjectAccessQuery does not grant non-Admin roles project access from createdBy alone", async () => {
+  const originalTeamMemberFind = TeamMember.find;
+  const originalProjectMemberFind = ProjectMember.find;
+  const userId = new mongoose.Types.ObjectId();
+
+  TeamMember.find = () => ({ distinct: async () => [] });
+  ProjectMember.find = () => ({ distinct: async () => [] });
+
+  try {
+    for (const role of ["Manager", "Developer", "Tester", "Team Lead"]) {
+      const query = await buildProjectAccessQuery({
+        _id: userId,
+        id: userId,
+        role,
+        workspaceId: "default",
+        tenantId: "TENANT_001",
+      });
+
+      assert.equal(
+        query.$or.some((clause) => Object.prototype.hasOwnProperty.call(clause, "createdBy")),
+        false
+      );
+      assert.deepEqual(query.$or, [
+        { manager: userId },
+        { projectManager: userId },
+        { teamLead: userId },
+        { qaLead: userId },
+      ]);
+    }
+  } finally {
+    TeamMember.find = originalTeamMemberFind;
+    ProjectMember.find = originalProjectMemberFind;
+  }
+});
+
+test("getManagedUsers restricts Manager to non-privileged members of their own teams", async () => {
+  const originalTeamMemberFind = TeamMember.find;
+  const originalTeamFind = Team.find;
+  const originalUserFind = User.find;
+  const managerId = new mongoose.Types.ObjectId();
+  const teamId = new mongoose.Types.ObjectId();
+  const memberUserId = new mongoose.Types.ObjectId();
+  const seenUserFilters = [];
+
+  let callCount = 0;
+  TeamMember.find = () => {
+    callCount += 1;
+    return {
+      distinct: async () => (callCount === 1 ? [teamId] : [memberUserId]),
+    };
+  };
+  Team.find = () => ({ distinct: async () => [teamId] });
+  User.find = (filter) => {
+    seenUserFilters.push(filter);
+    return createQuery([
+      {
+        _id: memberUserId,
+        name: "Teammate",
+        email: "teammate@pirnav.com",
+        role: "Developer",
+        workspaceId: "default",
+        tenantId: "TENANT_001",
+      },
+    ]);
+  };
+
+  const res = createResponse();
+  try {
+    await invokeController(
+      getManagedUsers,
+      {
+        user: {
+          _id: managerId,
+          id: managerId,
+          role: "Manager",
+          workspaceId: "default",
+          tenantId: "TENANT_001",
+        },
+        query: {},
+      },
+      res
+    );
+
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(seenUserFilters, [
+      {
+        workspaceId: "default",
+        tenantId: "TENANT_001",
+        _id: { $in: [memberUserId] },
+        role: { $nin: ["Admin", "Manager"] },
+      },
+    ]);
+    assert.equal(res.payload.length, 1);
+  } finally {
+    TeamMember.find = originalTeamMemberFind;
+    Team.find = originalTeamFind;
+    User.find = originalUserFind;
+  }
+});
+
+test("Manager cannot invite Admin/Manager roles or modify roles for Admin/Manager or outside-team users", async () => {
+  const originalUserFindOne = User.findOne;
+  const originalTeamMemberFind = TeamMember.find;
+  const originalTeamFind = Team.find;
+  const managerId = new mongoose.Types.ObjectId();
+  const teamId = new mongoose.Types.ObjectId();
+  const teamDevId = new mongoose.Types.ObjectId();
+  const outsideDevId = new mongoose.Types.ObjectId();
+  const adminTargetId = new mongoose.Types.ObjectId();
+
+  const inviteAdminRes = createResponse();
+  await assert.rejects(
+    () =>
+      invokeController(
+        inviteUser,
+        {
+          user: {
+            _id: managerId,
+            role: "Manager",
+            workspaceId: "default",
+            tenantId: "TENANT_001",
+          },
+          body: { email: "newadmin@pirnav.com", role: "Admin" },
+        },
+        inviteAdminRes
+      ),
+    /Managers cannot assign Admin or Manager roles/
+  );
+  assert.equal(inviteAdminRes.statusCode, 403);
+
+  TeamMember.find = (filter) => ({
+    distinct: async () => (filter.userId ? [teamId] : [teamDevId]),
+  });
+  Team.find = () => ({ distinct: async () => [teamId] });
+
+  try {
+    User.findOne = () =>
+      Promise.resolve({
+        _id: adminTargetId,
+        role: "Admin",
+        workspaceId: "default",
+        tenantId: "TENANT_001",
+        save: async () => {},
+      });
+    const adminTargetRes = createResponse();
+    await assert.rejects(
+      () =>
+        invokeController(
+          updateUserRole,
+          {
+            user: {
+              _id: managerId,
+              role: "Manager",
+              workspaceId: "default",
+              tenantId: "TENANT_001",
+            },
+            params: { id: String(adminTargetId) },
+            body: { role: "Developer" },
+          },
+          adminTargetRes
+        ),
+      /Managers cannot manage Admin or Manager accounts/
+    );
+    assert.equal(adminTargetRes.statusCode, 403);
+
+    User.findOne = () =>
+      Promise.resolve({
+        _id: outsideDevId,
+        role: "Developer",
+        workspaceId: "default",
+        tenantId: "TENANT_001",
+        save: async () => {},
+      });
+    const outsideTargetRes = createResponse();
+    await assert.rejects(
+      () =>
+        invokeController(
+          updateUserRole,
+          {
+            user: {
+              _id: managerId,
+              role: "Manager",
+              workspaceId: "default",
+              tenantId: "TENANT_001",
+            },
+            params: { id: String(outsideDevId) },
+            body: { role: "Team Lead" },
+          },
+          outsideTargetRes
+        ),
+      /Managers can only manage members of their teams/
+    );
+    assert.equal(outsideTargetRes.statusCode, 403);
+  } finally {
+    User.findOne = originalUserFindOne;
+    TeamMember.find = originalTeamMemberFind;
+    Team.find = originalTeamFind;
   }
 });

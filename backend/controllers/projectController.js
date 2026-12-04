@@ -1009,7 +1009,9 @@ const buildProjectQuery = async (user) => {
   const workspaceId = normalizeWorkspaceId(user.workspaceId);
   const userId = user.id || user._id;
   const directlyAssignedProjectIds = await Issue.find({
-    assignee: userId,
+    isDeleted: { $ne: true },
+    status: { $nin: CLOSED_DETACH_STATUS_VALUES },
+    $or: [{ assignee: userId }, { assignees: userId }],
   }).distinct("projectId");
   const assignedProjectIds = directlyAssignedProjectIds.length
     ? await Project.find(withTenantFilter({

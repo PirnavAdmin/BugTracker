@@ -5,12 +5,14 @@ import {
   ChevronUp,
   Video,
   Check,
+  CirclePlus,
   Hash,
   ImageIcon,
   Menu,
   MessageCircle,
   MoreHorizontal,
   Phone,
+  PhoneOff,
   Pencil,
   Plus,
   FileText,
@@ -79,7 +81,7 @@ const ChatHeader = memo(
     searchMatchIndex = 0,
     searchMatchTotal = 0,
   }) => {
-    const { activeCall, callPresence, presentingUsers, channelCalls, joinCall, startCall } = useCall();
+    const { activeCall, callPresence, presentingUsers, channelCalls, joinCall, startCall, canAdminEndGroupCallForAll, endGroupCallForAll } = useCall();
     const renameConversation = useChatStore((state) => state.renameConversation);
     const [renameDialog, setRenameDialog] = useState(null);
     const [renameDraft, setRenameDraft] = useState("");
@@ -517,11 +519,33 @@ const ChatHeader = memo(
             </div>
           )}
 
+          {activeChannelCall && (
+            canAdminEndGroupCallForAll ||
+            getId(activeChannelCall.createdBy || activeChannelCall.callerId) === String(currentUserId)
+          ) ? (
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              className="shrink-0"
+              onClick={() => {
+                if (window.confirm("End this call for everyone in the group?")) {
+                  endGroupCallForAll(activeChannelCall);
+                }
+              }}
+              title="End this group call for everyone"
+              aria-label="End this group call for everyone"
+            >
+              <PhoneOff className="h-4 w-4" />
+              <span className="hidden sm:inline">End for all</span>
+            </Button>
+          ) : null}
+
           {conversation?.type !== "direct" ? (
             <Button type="button" variant="ghost" className="h-9 shrink-0 gap-1.5 rounded-2xl border border-white/70 px-2.5 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900" onClick={() => setIsParticipantsOpen(true)} title="View and add participants" aria-label={`View and add participants (${participants.length})`}>
               <span className="relative inline-flex h-5 w-5 items-center justify-center">
                 <UsersRound className="h-5 w-5" />
-                <Plus className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-white p-px text-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                <CirclePlus className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200" />
               </span>
               <span className="min-w-[1ch] text-xs font-semibold tabular-nums">{participants.length}</span>
             </Button>

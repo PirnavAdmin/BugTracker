@@ -22,7 +22,7 @@ const FILTERS = [
   { id: "reaction", label: "Reactions" },
 ];
 
-const ChatActivityPanel = ({ activities = [], isLoading = false, onSelect, selectedActivityId }) => {
+const ChatActivityPanel = ({ activities = [], isLoading = false, error = "", onSelect, selectedActivityId }) => {
   const [filter, setFilter] = useState("all");
   const visibleActivities = useMemo(
     () => activities.filter((activity) => filter === "all" || activity.type === filter),
@@ -62,6 +62,10 @@ const ChatActivityPanel = ({ activities = [], isLoading = false, onSelect, selec
         {isLoading && !activities.length ? (
           <div className="flex h-40 items-center justify-center text-slate-400" aria-label="Loading activity">
             <LoaderCircle className="h-5 w-5 animate-spin" />
+          </div>
+        ) : error && !activities.length ? (
+          <div className="flex h-56 items-center justify-center px-6 text-center text-sm text-rose-600" role="alert">
+            {error}
           </div>
         ) : visibleActivities.length ? (
           <div className="space-y-1">

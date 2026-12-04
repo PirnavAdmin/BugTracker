@@ -4,7 +4,7 @@ const ProjectTeam = require("../models/ProjectTeam");
 const Team = require("../models/Team");
 const User = require("../models/User");
 const asyncHandler = require("../utils/asyncHandler");
-const { hasAdminAccess } = require("../utils/roles");
+const { ROLE_MANAGER, hasAdminAccess } = require("../utils/roles");
 const { withTenantFilter } = require("../utils/tenant");
 const { attachMembersToTeams, populateTeam } = require("../utils/teamRelations");
 const {
@@ -88,11 +88,23 @@ const loadSerializedTeam = async (teamId, reqOrUser) => {
 
 const getTeams = asyncHandler(async (req, res) => {
   const workspaceId = ensureWorkspaceAccess(req, res, req.query.workspaceId);
+  const teamFilter = { workspaceId };
+
+  if (req.user?.role === ROLE_MANAGER) {
+    const userId = req.user?.id || req.user?._id;
+    const memberTeamIds = await TeamMember.find(
+      withTenantFilter({ userId }, req.user)
+    ).distinct("teamId");
+
+    if (!memberTeamIds.length) {
+      return res.status(200).json([]);
+    }
+
+    teamFilter._id = { $in: memberTeamIds };
+  }
 
   const teams = await populateTeam(
-    Team.find(buildTeamFilter({
-      workspaceId,
-    }, req.user))
+    Team.find(buildTeamFilter(teamFilter, req.user))
   )
     .sort({ createdAt: -1 })
     .lean();

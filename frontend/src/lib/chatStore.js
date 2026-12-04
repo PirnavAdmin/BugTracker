@@ -135,6 +135,7 @@ export const useChatStore = create((set, get) => ({
         nextCursorByConversation: {}, hasMoreByConversation: {}, activeConversationId: null,
         isLoadingConversations: false, isLoadingMessages: false, clearingByConversation: {},
         conversationReloadRequested: false,
+        onlineUsers: [], typingByConversation: {}, searchResults: [], isSearching: false, error: "",
         hasLoadedConversations: false });
     }
     set({ currentUserId: nextId });
@@ -335,6 +336,7 @@ export const useChatStore = create((set, get) => ({
   },
 
   searchUsers: async (query) => {
+    const requestingUserId = get().currentUserId;
     if (!query || query.trim().length < 2) {
       set({ searchResults: [], isSearching: false });
       return;
@@ -344,8 +346,10 @@ export const useChatStore = create((set, get) => ({
 
     try {
       const users = await searchChatUsers(query.trim());
+      if (get().currentUserId !== requestingUserId) return;
       set({ searchResults: users, isSearching: false });
     } catch {
+      if (get().currentUserId !== requestingUserId) return;
       set({ searchResults: [], isSearching: false });
     }
   },

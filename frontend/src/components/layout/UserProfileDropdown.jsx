@@ -12,7 +12,13 @@ import { useLocation, useNavigate } from "react-router-dom";
 import UserAvatar from "@/components/shared/UserAvatar";
 import StatusIndicator from "@/components/presence/StatusIndicator";
 import { useAuth } from "@/hooks/use-auth";
-import { hasAdminPanelAccess, hasWorkspaceMailAccess } from "@/lib/roles";
+import {
+  hasAdminPanelAccess,
+  hasWorkspaceMailAccess,
+  ROLE_ADMIN,
+  ROLE_QA_LEAD,
+  ROLE_TEAM_LEAD,
+} from "@/lib/roles";
 
 const UserProfileDropdown = () => {
   const { user, logout } = useAuth();
@@ -63,7 +69,8 @@ const UserProfileDropdown = () => {
   const settingsPath = hasAdminPanelAccess(user?.role)
     ? "/settings/users"
     : "/dev/settings";
-  const showSettingsLinks = hasAdminPanelAccess(user?.role) || hasWorkspaceMailAccess(user?.role);
+  const showSettingsLinks = ![ROLE_TEAM_LEAD, ROLE_QA_LEAD].includes(user?.role) &&
+    (hasAdminPanelAccess(user?.role) || hasWorkspaceMailAccess(user?.role));
 
   const menuItems = [
     {
@@ -85,7 +92,7 @@ const UserProfileDropdown = () => {
           },
         ]
       : []),
-    ...(hasAdminPanelAccess(user?.role)
+    ...(user?.role === ROLE_ADMIN
       ? [{ icon: CreditCard, label: "Billing & Subscription", onClick: () => handleNavigate("/settings/billing") }]
       : []),
   ];

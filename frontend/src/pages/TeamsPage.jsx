@@ -4,6 +4,8 @@ import { Plus, Users2, UserRoundPlus } from "lucide-react";
 import { Link } from "react-router-dom";
 import { fetchTeams } from "@/lib/api";
 import { useAuth } from "@/hooks/use-auth";
+import { ROLE_MANAGER } from "@/lib/roles";
+import { isUserMemberOfTeam, resolveUserId } from "@/lib/project-teams";
 import { getWorkspaceScope } from "@/lib/workspace";
 import TeamCard from "@/components/teams/TeamCard";
 import EmptyState from "@/components/shared/EmptyState";
@@ -16,13 +18,23 @@ const TeamsPage = () => {
   const workspaceScope = getWorkspaceScope(user);
 
   const {
-    data: teams = [],
+    data: rawTeams = [],
     isLoading,
     error,
   } = useQuery({
     queryKey: ["teams", workspaceScope],
     queryFn: () => fetchTeams(workspaceScope),
   });
+
+  const teams = useMemo(() => {
+    const teamList = Array.isArray(rawTeams) ? rawTeams : [];
+    if (user?.role !== ROLE_MANAGER) {
+      return teamList;
+    }
+
+    const currentUserId = resolveUserId(user);
+    return teamList.filter((team) => isUserMemberOfTeam(team, currentUserId));
+  }, [rawTeams, user]);
 
   const stats = useMemo(() => {
     const emptyTeams = teams.filter((team) => !(team.memberCount || team.members?.length)).length;
