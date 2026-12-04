@@ -528,6 +528,7 @@ const ProjectsPage = () => {
   const [projectSettings, setProjectSettings] = useState({
     name: "",
     description: "",
+    targetDate: "",
     status: "Active",
     priority: "Medium",
     themeColor: "#2563EB",
@@ -1560,6 +1561,9 @@ const ProjectsPage = () => {
     setProjectSettings({
       name: selectedProject.name || "",
       description: selectedProject.description || "",
+      targetDate: selectedProject.targetDate && !Number.isNaN(new Date(selectedProject.targetDate).getTime())
+        ? new Date(selectedProject.targetDate).toISOString().slice(0, 10)
+        : "",
       status: getProjectStatus(selectedProject),
       priority: selectedProject.priority || "Medium",
       themeColor: getProjectThemeColor(selectedProject),
@@ -1605,6 +1609,7 @@ const ProjectsPage = () => {
         payload: {
           name: projectSettings.name.trim(),
           description: projectSettings.description.trim(),
+          targetDate: projectSettings.targetDate || null,
           status: projectSettings.status,
           priority: projectSettings.priority,
           themeColor: projectSettings.themeColor,
@@ -2929,7 +2934,7 @@ const ProjectsPage = () => {
 
                     <div className="mt-4 space-y-5">
                       <div className="space-y-4">
-                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(280px,1fr)_180px_180px_160px]">
+                        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(280px,1fr)_180px_180px_160px_180px]">
                           <label className="space-y-1.5">
                             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                               Name
@@ -2994,6 +2999,23 @@ const ProjectsPage = () => {
                                 handleSettingsChange("themeColor", event.target.value)
                               }
                             />
+                          </label>
+                          <label className="space-y-1.5">
+                            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                              Project Deadline
+                            </span>
+                            <input
+                              className="h-10 w-full rounded-xl border border-[#DDE5F0] bg-white px-3 text-sm text-slate-950 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+                              type="date"
+                              value={projectSettings.targetDate}
+                              disabled={!canManageProjects}
+                              onChange={(event) =>
+                                handleSettingsChange("targetDate", event.target.value)
+                              }
+                            />
+                            <span className="block text-xs text-slate-500">
+                              Leave empty to clear the deadline.
+                            </span>
                           </label>
                         </div>
 

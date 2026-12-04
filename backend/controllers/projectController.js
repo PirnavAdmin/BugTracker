@@ -1619,6 +1619,10 @@ const updateProject = asyncHandler(async (req, res) => {
       typeof req.body.description === "string" ? req.body.description.trim() : "";
   }
 
+  if (Object.prototype.hasOwnProperty.call(req.body, "targetDate")) {
+    project.targetDate = normalizeOptionalDate(req.body.targetDate);
+  }
+
   if (Object.prototype.hasOwnProperty.call(req.body, "status")) {
     const statusResult = normalizeProjectStatus(req.body.status, project.status || "Active");
 
