@@ -32,6 +32,7 @@ import {
 import UserAvatar from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { fetchChatAttachmentBlob } from "@/lib/api";
+import { splitMessageLinks } from "@/lib/chat-message-links";
 import { cn, formatDateTime, formatTime } from "@/lib/utils";
 import TeamsReactionPicker, { TeamsMoreReactionsIcon } from "./TeamsReactionPicker";
 import {
@@ -97,14 +98,19 @@ const CodeSnippetBlock = ({ language, code, isOwn }) => {
 };
 
 // Render plain text with Agile issue tags (BTS-101, #45) and search highlights
-const renderTextWithIssueTagsAndSearch = (textSegment, isOwn, searchQuery) => {
+const renderPlainTextWithIssueTagsAndSearch = (
+  textSegment,
+  isOwn,
+  searchQuery,
+  linkIssueTags = true
+) => {
   if (!textSegment) return null;
 
   const issueRegex = /(\b[A-Z]{2,10}-\d+\b|\B#[0-9]+\b)/g;
   const parts = textSegment.split(issueRegex);
 
   return parts.map((part, idx) => {
-    if (issueRegex.test(part)) {
+    if (linkIssueTags && issueRegex.test(part)) {
       const issueKey = part.startsWith("#") ? part.slice(1) : part;
       return (
         <a
@@ -149,6 +155,30 @@ const renderTextWithIssueTagsAndSearch = (textSegment, isOwn, searchQuery) => {
     return part;
   });
 };
+
+const renderTextWithIssueTagsAndSearch = (textSegment, isOwn, searchQuery) =>
+  splitMessageLinks(textSegment).map((part, idx) =>
+    part.type === "link" ? (
+      <a
+        key={`url-${idx}`}
+        href={part.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn(
+          "underline underline-offset-2",
+          isOwn
+            ? "text-white hover:text-blue-100"
+            : "text-blue-700 hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-200"
+        )}
+      >
+        {renderPlainTextWithIssueTagsAndSearch(part.text, isOwn, searchQuery, false)}
+      </a>
+    ) : (
+      <span key={`text-${idx}`}>
+        {renderPlainTextWithIssueTagsAndSearch(part.text, isOwn, searchQuery)}
+      </span>
+    )
+  );
 
 // Formatted text supporting code blocks, inline code, bold, italic, strikethrough, agile issues & search
 const FormattedMessageText = ({ text, searchQuery, isOwn }) => {

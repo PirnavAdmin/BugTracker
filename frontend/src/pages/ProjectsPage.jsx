@@ -2422,7 +2422,7 @@ const ProjectsPage = () => {
                         style={isActive ? { backgroundColor: `${themeColor}12` } : undefined}
                         onClick={() => {
                           if (path) {
-                            navigate(path);
+                            navigate(`${path}?projectId=${encodeURIComponent(selectedProject._id)}`);
                             return;
                           }
 
