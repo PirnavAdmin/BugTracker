@@ -207,6 +207,7 @@ const BUG_LIFECYCLE_STATUS = Object.freeze({
   IN_PROGRESS: "IN_PROGRESS",
   READY_FOR_QA: "READY_FOR_QA",
   REOPENED: "REOPENED",
+  REJECTED: "REJECTED",
   CLOSED: "CLOSED",
 });
 
@@ -233,6 +234,10 @@ const getBugLifecycleStatus = (value, fallback = BUG_LIFECYCLE_STATUS.REPORTED) 
 
   if (["REOPEN", "RE_OPEN", "REOPENED"].includes(normalizedValue)) {
     return BUG_LIFECYCLE_STATUS.REOPENED;
+  }
+
+  if (normalizedValue === "REJECTED") {
+    return BUG_LIFECYCLE_STATUS.REJECTED;
   }
 
   if (["CLOSED", "DONE", "RESOLVED"].includes(normalizedValue)) {

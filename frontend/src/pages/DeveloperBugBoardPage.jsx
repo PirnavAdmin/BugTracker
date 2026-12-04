@@ -19,6 +19,7 @@ import {
   getIssueDisplayKey,
   isBugIssue,
   isIssueClosed,
+  normalizeBugLifecycleStatus,
   normalizeBugStatusForIssue,
   resolveBugDetails,
   resolveIssueAssigneeId,
@@ -372,9 +373,14 @@ const DeveloperBugBoardPage = () => {
       ]);
 
       if (payload.status) {
+        const nextLifecycleStatus = normalizeBugLifecycleStatus(payload.status);
         queryKeys.forEach((queryKey) => {
           queryClient.setQueryData(queryKey, (current) =>
-            updateCachedIssue(current, id, (issue) => ({ ...issue, status: payload.status }))
+            updateCachedIssue(current, id, (issue) => ({
+              ...issue,
+              status: payload.status,
+              bugLifecycleStatus: nextLifecycleStatus,
+            }))
           );
         });
       }
