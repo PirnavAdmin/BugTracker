@@ -2301,24 +2301,6 @@ const DeveloperDashboardPage = () => {
         </div>
         <div className="relative z-10 flex w-full flex-wrap items-center justify-start gap-2 sm:ml-auto sm:w-auto sm:justify-end sm:gap-3">
           <Button
-            className="h-9 flex-1 rounded-xl px-2 text-xs sm:h-11 sm:flex-none sm:rounded-2xl sm:px-4 sm:text-sm"
-            type="button"
-            variant="outline"
-            onClick={() => navigate("/tasks")}
-          >
-            <ClipboardList className="h-4 w-4" />
-            View Tasks
-          </Button>
-          <Button
-            className="h-9 flex-1 rounded-xl px-2 text-xs sm:h-11 sm:flex-none sm:rounded-2xl sm:px-4 sm:text-sm"
-            type="button"
-            variant="outline"
-            onClick={() => navigate("/reports")}
-          >
-            <BarChart3 className="h-4 w-4" />
-            Reports
-          </Button>
-          <Button
             className="h-9 flex-1 rounded-xl bg-[linear-gradient(90deg,#E11D48_0%,#F97316_55%,#EAB308_100%)] px-2 text-xs text-white shadow-[0_14px_28px_-18px_rgba(225,29,72,0.8)] hover:brightness-105 sm:h-11 sm:flex-none sm:rounded-2xl sm:px-4 sm:text-sm"
             type="button"
             onClick={() => setIsPriorityOpen(true)}

@@ -16,6 +16,7 @@ import {
   hasAdminPanelAccess,
   hasWorkspaceMailAccess,
   ROLE_ADMIN,
+  ROLE_QA_LEAD,
   ROLE_TEAM_LEAD,
 } from "@/lib/roles";
 
@@ -68,7 +69,7 @@ const UserProfileDropdown = () => {
   const settingsPath = hasAdminPanelAccess(user?.role)
     ? "/settings/users"
     : "/dev/settings";
-  const showSettingsLinks = user?.role !== ROLE_TEAM_LEAD &&
+  const showSettingsLinks = ![ROLE_TEAM_LEAD, ROLE_QA_LEAD].includes(user?.role) &&
     (hasAdminPanelAccess(user?.role) || hasWorkspaceMailAccess(user?.role));
 
   const menuItems = [
