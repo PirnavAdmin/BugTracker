@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { usePresence } from "@/context/PresenceContext";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -20,14 +20,8 @@ const ActivityTracker = () => {
   const { token, logout, rememberMe } = useAuth();
   const { markActive, markIdle, markOffline } = usePresence();
   const navigate = useNavigate();
-  const location = useLocation();
 
   const isLoggingOutRef = useRef(false);
-  const locationRef = useRef(location);
-
-  useEffect(() => {
-    locationRef.current = location;
-  }, [location]);
 
   useEffect(() => {
     if (!token) {
@@ -48,15 +42,7 @@ const ActivityTracker = () => {
       clearLastActivity();
       logout();
 
-      const currentLocation = locationRef.current;
-      const currentPath = currentLocation.pathname + currentLocation.search;
-      const isAuthPage = ["/login", "/auth", "/admin", "/platform/login"].includes(
-        currentLocation.pathname
-      );
-      const redirectParam =
-        !isAuthPage && currentPath ? `&redirect=${encodeURIComponent(currentPath)}` : "";
-
-      navigate(`/login?reason=inactivity${redirectParam}`, { replace: true });
+      navigate("/login?reason=inactivity", { replace: true, state: null });
     };
 
     const checkInactivity = () => {

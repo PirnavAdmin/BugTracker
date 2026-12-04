@@ -23,6 +23,24 @@ const fixture = (api = {}) => {
     unreadCount: 3, isPinned: true, isStarred: true, isArchived: true }], messagesByConversation: { chat: [old] } });
   return store;
 };
+
+test("account switches clear chat search/presence and ignore delayed user search results", async () => {
+  const request = deferred();
+  const store = fixture({ searchChatUsers: () => request.promise });
+  store.setState({ onlineUsers: ["old-user"], typingByConversation: { chat: ["old-user"] },
+    searchResults: [{ _id: "old-user" }], error: "old error" });
+  const pending = store.getState().searchUsers("old");
+  store.getState().setCurrentUserId("");
+  store.getState().setCurrentUserId("new-user");
+  request.resolve([{ _id: "old-account-search-result" }]);
+  await pending;
+  const state = store.getState();
+  assert.equal(state.onlineUsers.length, 0);
+  assert.equal(Object.keys(state.typingByConversation).length, 0);
+  assert.equal(state.searchResults.length, 0);
+  assert.equal(state.isSearching, false);
+  assert.equal(state.error, "");
+});
 test("confirmed clear updates history, preview, unread and pagination while retaining preferences", async () => {
   const store = fixture();
   assert.equal(await store.getState().clearConversationHistory("chat"), true);

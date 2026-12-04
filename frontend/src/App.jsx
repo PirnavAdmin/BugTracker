@@ -96,33 +96,6 @@ const LegacyBacklogRedirect = () => {
   return <Navigate to={`/sprint-planning${location.search}`} replace />;
 };
 
-const getSafeRedirectPath = (search = "", fallback = "") => {
-  const redirect = new URLSearchParams(search).get("redirect") || "";
-
-  if (
-    !redirect ||
-    !redirect.startsWith("/") ||
-    redirect.startsWith("//") ||
-    redirect.includes("\\")
-  ) {
-    return fallback;
-  }
-
-  try {
-    const origin =
-      typeof window !== "undefined" ? window.location.origin : "http://localhost";
-    const parsedUrl = new URL(redirect, origin);
-
-    if (parsedUrl.origin !== origin || ["/login", "/auth", "/admin"].includes(parsedUrl.pathname)) {
-      return fallback;
-    }
-
-    return `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
-  } catch (error) {
-    return fallback;
-  }
-};
-
 const ProtectedRoute = ({ children, roles, screenId }) => {
   const { isAuthenticated, role, user } = useAuth();
   const location = useLocation();
@@ -137,12 +110,11 @@ const ProtectedRoute = ({ children, roles, screenId }) => {
     useScreenPermissions(shouldCheckPermissions, user?._id);
 
   if (!isAuthenticated) {
-    const redirectTarget = `${location.pathname}${location.search}${location.hash}`;
-
     return (
       <Navigate
-        to={`/login?redirect=${encodeURIComponent(redirectTarget)}`}
+        to="/login"
         replace
+        state={null}
       />
     );
   }
@@ -167,22 +139,14 @@ const ProtectedRoute = ({ children, roles, screenId }) => {
 };
 
 const PublicRoute = ({ children }) => {
-  const { isAuthenticated, role, user } = useAuth();
-  const location = useLocation();
-  const shouldCheckPermissions = Boolean(
-    isAuthenticated && role && SCREEN_PERMISSION_ROLES.includes(role)
-  );
-  const { data: screenPermissions = null } = useScreenPermissions(
-    shouldCheckPermissions,
-    user?._id
-  );
+  const { isAuthenticated, role } = useAuth();
 
   if (isAuthenticated) {
-    const defaultTarget = getFirstAllowedPathByRole(role, screenPermissions);
     return (
       <Navigate
-        to={getSafeRedirectPath(location.search, defaultTarget)}
+        to={getDashboardPathByRole(role)}
         replace
+        state={null}
       />
     );
   }
