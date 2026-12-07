@@ -12,6 +12,11 @@ const {
   resetPasswordWithOtp,
 } = require("../controllers/authController");
 const { protect } = require("../middleware/authMiddleware");
+const {
+  exchangeSocialAuthTicket,
+  finishSocialAuth,
+  startSocialAuth,
+} = require("../controllers/socialAuthController");
 
 const router = express.Router();
 const avatarUpload = multer({
@@ -24,6 +29,9 @@ const avatarUpload = multer({
 router.post("/register", register);
 router.post("/login", login);
 router.post("/admin-login", adminLogin);
+router.get("/oauth/:provider", startSocialAuth);
+router.get("/oauth/:provider/callback", finishSocialAuth);
+router.post("/oauth/exchange", exchangeSocialAuthTicket);
 router.post("/forgot-password", requestPasswordReset);
 router.post("/reset-password", resetPasswordWithOtp);
 router.get("/me", protect, getCurrentUser);

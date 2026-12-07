@@ -27,6 +27,7 @@ const AppShell = lazy(() => import("@/components/layout/AppShell"));
 const AuthPage = lazy(() => import("@/pages/AuthPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const RegisterPage = lazy(() => import("@/pages/RegisterPage"));
+const OAuthCallbackPage = lazy(() => import("@/pages/OAuthCallbackPage"));
 const PublicSite = lazy(() => import("@/pages/PublicSite"));
 const AdminBugsPage = lazy(() => import("@/pages/AdminBugsPage"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
@@ -345,6 +346,16 @@ const App = () => (
         <PublicRoute>
           <Suspense fallback={<PublicRouteFallback />}>
             <RegisterPage />
+          </Suspense>
+        </PublicRoute>
+      }
+    />
+    <Route
+      path="/auth/callback"
+      element={
+        <PublicRoute>
+          <Suspense fallback={<PublicRouteFallback />}>
+            <OAuthCallbackPage />
           </Suspense>
         </PublicRoute>
       }

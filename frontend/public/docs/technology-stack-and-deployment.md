@@ -273,8 +273,9 @@ Key root environment groups:
 | Ports | `FRONTEND_PORT`, `BACKEND_PORT`, `MONGO_PORT` |
 | MongoDB | `MONGO_ROOT_USERNAME`, `MONGO_ROOT_PASSWORD`, `MONGO_APP_DATABASE` |
 | Auth | `JWT_SECRET`, `ADMIN_DEFAULT_PASSWORD`, `ENABLE_ADMIN_DEFAULT_LOGIN` |
+| Social sign-in | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_TENANT_ID` |
 | Email | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_SECURE`, `EMAIL_FROM` |
-| App URLs | `APP_URL`, `FRONTEND_URL`, `VITE_API_BASE_URL` |
+| App URLs | `APP_URL`, `FRONTEND_URL`, `VITE_API_BASE_URL`, `OAUTH_CALLBACK_BASE_URL` |
 | WebRTC | `VITE_STUN_URL`, `VITE_TURN_URL`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL`, `VITE_ICE_TRANSPORT_POLICY` |
 | S3 storage | `AWS_REGION`, `AWS_S3_BUCKET` (AWS credentials come from the AWS SDK credential provider chain) |
 | AI / Bedrock | `BEDROCK_REGION`, `BEDROCK_MODEL_ID` (AWS credentials come from the AWS SDK credential provider chain) |
@@ -288,6 +289,8 @@ backend/.env
 ```
 
 Production `.env` files should stay outside Git and should be created directly on the target server or injected by CI credentials.
+
+Social providers must allow the callback URL `https://<API-origin>/api/auth/oauth/<provider>/callback` (`google`, `github`, or `microsoft`). `OAUTH_CALLBACK_BASE_URL` is the API origin; leave it empty when the API is served behind the same origin as `APP_URL`.
 
 ## Docker Deployment
 

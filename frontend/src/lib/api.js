@@ -230,6 +230,11 @@ export const registerRequest = async (payload) => {
   return response.data;
 };
 
+export const exchangeSocialLogin = async (ticket) => {
+  const response = await api.post("/auth/oauth/exchange", { ticket });
+  return response.data;
+};
+
 export const createCompanyOnboardingAccount = async (payload) => {
   const response = await api.post("/onboarding/company", payload);
   return response.data;

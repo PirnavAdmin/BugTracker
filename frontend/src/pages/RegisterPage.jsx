@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import pirnavLogo from "@/assets/pirnav-logo.png";
+import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 import { registerRequest } from "@/lib/api";
 import { getEmailValidationError } from "@/lib/emailValidation";
 import "./RegisterPage.css";
@@ -330,6 +331,7 @@ const RegisterPage = () => {
               {registration.isPending ? "Creating account..." : "Create Account"}
               {!registration.isPending && <ArrowRight size={18} aria-hidden="true" />}
             </button>
+            <SocialAuthButtons intent="signup" disabled={registration.isPending} />
           </form>
 
           <p className="cc-register-signin">

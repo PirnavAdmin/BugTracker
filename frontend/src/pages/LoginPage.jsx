@@ -16,6 +16,7 @@ import {
   getPasswordStrength,
   getPasswordValidationError,
 } from "@/lib/passwordValidation";
+import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
 
 const emailValid = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -187,19 +188,19 @@ export default function LoginPage({ signup = false }) {
     <main
       data-theme="light"
       data-theme-lock="light"
-      className="auth-theme-lock relative flex min-h-screen flex-col overflow-hidden bg-[linear-gradient(135deg,#ede9fe_0%,#f5f7ff_42%,#e0f2fe_76%,#e0e7ff_100%)] px-5 py-3 text-slate-950 lg:h-[100dvh] lg:min-h-0"
+      className="auth-theme-lock relative flex min-h-screen flex-col overflow-x-clip bg-[linear-gradient(135deg,#ede9fe_0%,#f5f7ff_42%,#e0f2fe_76%,#e0e7ff_100%)] px-5 py-3 text-slate-950 lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden"
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -left-28 -top-28 h-[32rem] w-[32rem] rounded-full bg-violet-400/25 blur-3xl"
+        className="pointer-events-none fixed -left-28 -top-28 h-[32rem] w-[32rem] rounded-full bg-violet-400/25 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-32 left-1/3 h-[30rem] w-[34rem] rounded-full bg-sky-300/30 blur-3xl"
+        className="pointer-events-none fixed -bottom-32 left-1/3 h-[30rem] w-[34rem] rounded-full bg-sky-300/30 blur-3xl"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -right-24 top-1/4 h-[32rem] w-[30rem] rounded-full bg-indigo-300/25 blur-3xl"
+        className="pointer-events-none fixed -right-24 top-1/4 h-[32rem] w-[30rem] rounded-full bg-indigo-300/25 blur-3xl"
       />
       <div
         ref={bugRef}
@@ -503,7 +504,7 @@ export default function LoginPage({ signup = false }) {
               </button>
             </form>
           ) : (
-            <form onSubmit={submit} className="mt-7 space-y-4">
+            <form onSubmit={submit} className="mt-7 space-y-4 lg:mt-5 lg:space-y-3">
               {mode === "signup" && (
                 <label className="block text-sm font-bold">
                   Admin name
@@ -669,6 +670,7 @@ export default function LoginPage({ signup = false }) {
                 {auth.isPending ? "Please wait..." : mode === "signup" ? "Create account" : "Sign In"}
                 {mode === "signup" ? <ArrowRight size={18} /> : null}
               </button>
+              <SocialAuthButtons intent={mode === "signup" ? "signup" : "login"} disabled={auth.isPending} />
             </form>
           )}
           <p className="mt-6 text-center text-sm text-slate-600">
