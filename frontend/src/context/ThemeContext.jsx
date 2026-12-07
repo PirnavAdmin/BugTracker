@@ -31,6 +31,7 @@ export const isAlwaysLightRoute = (pathname = "") => {
   // Exact auth & login pages
   if (
     path === "/login" ||
+    path === "/register" ||
     path === "/signup" ||
     path === "/admin" ||
     path === "/auth" ||
@@ -44,6 +45,7 @@ export const isAlwaysLightRoute = (pathname = "") => {
   // Prefixes for login/auth sub-paths
   if (
     path.startsWith("/login/") ||
+    path.startsWith("/register/") ||
     path.startsWith("/signup/") ||
     path.startsWith("/auth/") ||
     path.startsWith("/forgot-password/") ||

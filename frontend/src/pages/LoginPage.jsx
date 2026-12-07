@@ -675,19 +675,25 @@ export default function LoginPage({ signup = false }) {
             {mode === "login"
               ? "Don't have a CureCode workspace? "
               : "Already have a workspace? "}
-            <button
-              className="font-bold text-violet-700"
-              onClick={() => {
-                auth.reset();
-                setEmailError("");
-                setSignupConfirmPassword("");
-                setShowSignupConfirmPassword(false);
-                setSignupConfirmPasswordTouched(false);
-                setMode(mode === "login" ? "signup" : "login");
-              }}
-            >
-              {mode === "login" ? "Create account" : "Sign in"}
-            </button>
+            {mode === "login" ? (
+              <Link to="/register" className="font-bold text-violet-700">
+                Create account
+              </Link>
+            ) : (
+              <button
+                className="font-bold text-violet-700"
+                onClick={() => {
+                  auth.reset();
+                  setEmailError("");
+                  setSignupConfirmPassword("");
+                  setShowSignupConfirmPassword(false);
+                  setSignupConfirmPasswordTouched(false);
+                  setMode("login");
+                }}
+              >
+                Sign in
+              </button>
+            )}
           </p>
         </section>
       </div>

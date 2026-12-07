@@ -26,6 +26,7 @@ import { fetchScreenPermissions } from "@/lib/api";
 const AppShell = lazy(() => import("@/components/layout/AppShell"));
 const AuthPage = lazy(() => import("@/pages/AuthPage"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
+const RegisterPage = lazy(() => import("@/pages/RegisterPage"));
 const PublicSite = lazy(() => import("@/pages/PublicSite"));
 const AdminBugsPage = lazy(() => import("@/pages/AdminBugsPage"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
@@ -338,7 +339,17 @@ const App = () => (
         </PublicRoute>
       }
     />
-    <Route path="/signup" element={<PublicRoute><Suspense fallback={<PublicRouteFallback />}><LoginPage signup /></Suspense></PublicRoute>} />
+    <Route
+      path="/register"
+      element={
+        <PublicRoute>
+          <Suspense fallback={<PublicRouteFallback />}>
+            <RegisterPage />
+          </Suspense>
+        </PublicRoute>
+      }
+    />
+    <Route path="/signup" element={<Navigate to="/register" replace />} />
     <Route
       path="/admin"
       element={
