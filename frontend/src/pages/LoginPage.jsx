@@ -49,6 +49,9 @@ export default function LoginPage({ signup = false }) {
     password: savedLogin?.password || "",
   }));
   const [show, setShow] = useState(false);
+  const [signupConfirmPassword, setSignupConfirmPassword] = useState("");
+  const [showSignupConfirmPassword, setShowSignupConfirmPassword] = useState(false);
+  const [signupConfirmPasswordTouched, setSignupConfirmPasswordTouched] = useState(false);
   const [forgot, setForgot] = useState(false);
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -58,6 +61,13 @@ export default function LoginPage({ signup = false }) {
   const [sent, setSent] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const signupConfirmPasswordError = signupConfirmPasswordTouched
+    ? !signupConfirmPassword
+      ? "Confirm your password"
+      : signupConfirmPassword !== form.password
+        ? "Confirm password must match password"
+        : ""
+    : "";
   const resetPasswordValidationError = getPasswordValidationError(newPassword);
   const resetConfirmPasswordError = !confirmPassword
     ? "Confirm your password"
@@ -87,6 +97,9 @@ export default function LoginPage({ signup = false }) {
           }),
     onSuccess: (data) => {
       if (mode === "signup") {
+        setSignupConfirmPassword("");
+        setShowSignupConfirmPassword(false);
+        setSignupConfirmPasswordTouched(false);
         setMode("login");
         return;
       }
@@ -123,6 +136,11 @@ export default function LoginPage({ signup = false }) {
   const submit = (event) => {
     event.preventDefault();
     if (mode === "signup") {
+      setSignupConfirmPasswordTouched(true);
+      if (!signupConfirmPassword || signupConfirmPassword !== form.password) {
+        return;
+      }
+
       const validationError = getEmailValidationError(form.email);
       if (validationError) {
         setEmailError(validationError);
@@ -558,6 +576,62 @@ export default function LoginPage({ signup = false }) {
                   </button>
                 </div>
               </label>
+              {mode === "signup" ? (
+                <label className="block text-sm font-bold" htmlFor="signup-confirm-password">
+                  Confirm password
+                  <div className="relative mt-1.5">
+                    <input
+                      id="signup-confirm-password"
+                      name="signupConfirmPassword"
+                      aria-invalid={Boolean(signupConfirmPasswordError)}
+                      aria-describedby={
+                        signupConfirmPasswordError
+                          ? "signup-confirm-password-error"
+                          : undefined
+                      }
+                      autoComplete="new-password"
+                      className={field + " pr-12"}
+                      type={showSignupConfirmPassword ? "text" : "password"}
+                      value={signupConfirmPassword}
+                      onBlur={() => setSignupConfirmPasswordTouched(true)}
+                      onChange={(event) => {
+                        auth.reset();
+                        setSignupConfirmPassword(event.target.value);
+                      }}
+                      required
+                    />
+                    <button
+                      type="button"
+                      aria-label={
+                        showSignupConfirmPassword
+                          ? "Hide confirm password"
+                          : "Show confirm password"
+                      }
+                      aria-pressed={showSignupConfirmPassword}
+                      className="absolute right-3 top-3 text-slate-500"
+                      disabled={auth.isPending}
+                      onClick={() =>
+                        setShowSignupConfirmPassword((current) => !current)
+                      }
+                    >
+                      {showSignupConfirmPassword ? (
+                        <Eye size={20} />
+                      ) : (
+                        <EyeOff size={20} />
+                      )}
+                    </button>
+                  </div>
+                  {signupConfirmPasswordError ? (
+                    <span
+                      id="signup-confirm-password-error"
+                      role="alert"
+                      className="mt-1 block text-sm font-semibold text-rose-600"
+                    >
+                      {signupConfirmPasswordError}
+                    </span>
+                  ) : null}
+                </label>
+              ) : null}
               {mode === "login" && (
                 <div className="flex items-center justify-between text-sm">
                   <label className="flex items-center gap-2">
@@ -606,6 +680,9 @@ export default function LoginPage({ signup = false }) {
               onClick={() => {
                 auth.reset();
                 setEmailError("");
+                setSignupConfirmPassword("");
+                setShowSignupConfirmPassword(false);
+                setSignupConfirmPasswordTouched(false);
                 setMode(mode === "login" ? "signup" : "login");
               }}
             >
