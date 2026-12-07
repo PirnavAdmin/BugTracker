@@ -338,6 +338,37 @@ const ChatPage = () => {
     []
   );
 
+  const announceGroupMeetingStarted = useCallback(
+    (conversationId, meetingId) =>
+      new Promise((resolve, reject) => {
+        const socket = getChatSocket(token);
+
+        if (!socket) {
+          reject(new Error("Chat connection is unavailable. Reconnect and try again."));
+          return;
+        }
+
+        if (!socket.connected) {
+          socket.connect();
+        }
+
+        socket.timeout(10000).emit(
+          "meeting:started",
+          { conversationId, meetingId },
+          (timeoutError, response) => {
+            if (timeoutError) {
+              reject(new Error("Unable to notify group members. Please try again."));
+            } else if (!response?.ok) {
+              reject(new Error(response?.error || "Unable to notify group members."));
+            } else {
+              resolve(response);
+            }
+          }
+        );
+      }),
+    [token]
+  );
+
   const handleJoinMeeting = useCallback(
     async (meeting) => {
       const conversationId = getId(meeting?.conversationId);
@@ -356,6 +387,29 @@ const ChatPage = () => {
       }
       const meetingStartTime = meeting?.startTime ? new Date(meeting.startTime).getTime() : null;
       const isStartWindowOpen = !meetingStartTime || meetingStartTime <= Date.now();
+
+      if (isHost && status !== "completed" && isStartWindowOpen) {
+        const conversation =
+          conversations.find((item) => getId(item) === conversationId) || activeConversation;
+
+        if (conversation && conversation.type !== "direct") {
+          try {
+            await announceGroupMeetingStarted(conversationId, meetingId);
+            setToast({
+              id: Date.now(),
+              type: "success",
+              message: "Meeting started. Group members have been notified.",
+            });
+          } catch (error) {
+            setToast({
+              id: Date.now(),
+              type: "error",
+              message: error?.message || "Unable to notify group members.",
+            });
+          }
+          return;
+        }
+      }
 
       await setActiveConversation(conversationId).catch(() => {});
       navigate(`/chat?conversation=${encodeURIComponent(conversationId)}`);
@@ -406,6 +460,7 @@ const ChatPage = () => {
     },
     [
       activeConversation,
+      announceGroupMeetingStarted,
       channelCalls,
       conversations,
       joinCall,
@@ -530,22 +585,44 @@ const ChatPage = () => {
       setEditingMeetingId("");
       setIsSidebarOpen(false);
       if (startNow && response?.meeting) {
-        await setActiveConversation(conversationId).catch(() => {});
-        navigate(`/chat?conversation=${encodeURIComponent(conversationId)}`);
-        setActiveModule("chats");
-        await startCall({
-          conversation: startConversation,
-          callType: "video",
-          meetingId: getId(response.meeting),
-          notifyMessage: `${user?.name || "A teammate"} started the meeting "${response.meeting.title || "Meeting"}"`,
-        });
+        if (startConversation.type !== "direct") {
+          try {
+            await announceGroupMeetingStarted(
+              conversationId,
+              getId(response.meeting)
+            );
+          } catch (error) {
+            setToast({
+              id: Date.now(),
+              type: "warning",
+              message: `Meeting created, but group members could not be notified: ${
+                error?.message || "Please try again."
+              }`,
+            });
+            return;
+          }
+        } else {
+          await setActiveConversation(conversationId).catch(() => {});
+          navigate(`/chat?conversation=${encodeURIComponent(conversationId)}`);
+          setActiveModule("chats");
+          await startCall({
+            conversation: startConversation,
+            callType: "video",
+            meetingId: getId(response.meeting),
+            notifyMessage: `${user?.name || "A teammate"} started the meeting "${response.meeting.title || "Meeting"}"`,
+          });
+        }
       } else {
         setActiveModule("meetings");
       }
       setToast({
         id: Date.now(),
         type: response?.warning ? "warning" : "success",
-        message: [startNow ? "Meeting created. Review your devices to join." : response?.message || "Meeting saved successfully.", response?.warning]
+        message: [startNow
+          ? startConversation?.type !== "direct"
+            ? "Meeting started. Group members have been notified."
+            : "Meeting created. Review your devices to join."
+          : response?.message || "Meeting saved successfully.", response?.warning]
           .filter(Boolean)
           .join(" "),
       });
@@ -558,6 +635,7 @@ const ChatPage = () => {
     }
   }, [
     activeConversationId,
+    announceGroupMeetingStarted,
     conversations,
     editingMeetingId,
     meetingDialogMode,

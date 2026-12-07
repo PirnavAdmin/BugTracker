@@ -7,7 +7,15 @@ const vm = require("node:vm");
 const fixture = () => {
   let connection;
   let call;
+  let conversation = {
+    _id: "conversation",
+    type: "group",
+    name: "Bug Tracking System",
+    participants: ["caller", "receiver"],
+  };
+  const meeting = { _id: "meeting", scheduledBy: "caller" };
   const queries = [];
+  const meetingNotifications = [];
   const sockets = new Map();
   const io = {
     sockets: { sockets }, use() {},
@@ -42,14 +50,23 @@ const fixture = () => {
     "./models/CallParticipant.model": {
       findOneAndUpdate: async () => ({}), updateMany: async () => ({}), find: () => query([]),
     },
+    "./models/ChatMeeting": {
+      findOne(filter) { queries.push(filter); return query(meeting); },
+    },
     "./models/Conversation.model": {}, "./models/Message.model": {}, "./models/User": {},
     "./controllers/chat.controller": {
       CHAT_ACCESS_ROLES: [],
-      loadConversationForUser: async () => ({ _id: "conversation", participants: call?.participants || [] }),
+      loadConversationForUser: async () => conversation,
       createSystemMessageDocument: async () => ({ _id: "synthetic-message" }),
     },
     "./services/presenceService": {
       setPresence: async ({ user, status }) => ({ userId: user._id, workspaceId: user.workspaceId, status }),
+    },
+    "./services/notificationService": {
+      notifyGroupMeetingStarted: async (payload) => {
+        meetingNotifications.push(payload);
+        return ["notification"];
+      },
     },
     "./utils/workspace": { normalizeWorkspaceId: (value) => value || "default" },
     "./utils/roles": { hasAdminAccess: (role) => ["Admin", "Manager"].includes(role) },
@@ -93,8 +110,53 @@ const fixture = () => {
     await socket.handlers[event](payload, (result) => { response = result; });
     assert.equal(response?.ok, true, response?.error);
   };
-  return { connect, setCall, snapshot, presencePayload, invoke, queries };
+  return {
+    connect, setCall, snapshot, presencePayload, invoke,
+    queries, meetingNotifications,
+  };
 };
+
+test("group meeting start notifies members without creating or joining a call", async () => {
+  const f = fixture();
+  const host = await f.connect("host-tab", "caller");
+  const member = await f.connect("member-tab", "receiver");
+
+  await f.invoke(host, "meeting:started", {
+    conversationId: "conversation",
+    meetingId: "meeting",
+  });
+
+  assert.equal(f.meetingNotifications.length, 1);
+  assert.equal(f.meetingNotifications[0].conversation.name, "Bug Tracking System");
+  assert.equal(f.meetingNotifications[0].actor.name, "caller");
+  assert.equal(f.meetingNotifications[0].meetingId, "meeting");
+  assert.equal(f.queries.at(-1).workspaceId, "one");
+  const callEvents = ["call:incoming", "call:outgoing", "call:participants"];
+  for (const socket of [host, member]) {
+    assert.equal(
+      socket.received.some(({ event }) => callEvents.includes(event)),
+      false
+    );
+  }
+});
+
+test("only the meeting host can announce a group meeting start", async () => {
+  const f = fixture();
+  const member = await f.connect("member-tab", "receiver");
+  let response;
+
+  await member.handlers["meeting:started"](
+    { conversationId: "conversation", meetingId: "meeting" },
+    (result) => { response = result; }
+  );
+
+  assert.equal(response?.ok, false);
+  assert.equal(
+    response?.error,
+    "Only the meeting host can announce that it has started"
+  );
+  assert.equal(f.meetingNotifications.length, 0);
+});
 
 test("accepted audio/video calls broadcast per-user state to remote observers and clear on hangup", async () => {
   for (const callType of ["audio", "video"]) {

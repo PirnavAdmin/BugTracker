@@ -206,6 +206,40 @@ const createNotification = async ({
   }
 };
 
+const notifyGroupMeetingStarted = async ({ conversation, actor, meetingId }) => {
+  const groupName =
+    conversation.name ||
+    conversation.projectId?.name ||
+    conversation.teamId?.name ||
+    "Group channel";
+  const actorId = String(actor?._id || "");
+  const recipientIds = Array.from(
+    new Set(
+      (conversation.participants || []).map((participant) =>
+        String(participant?._id || participant || "")
+      )
+    )
+  ).filter((recipientId) => recipientId && recipientId !== actorId);
+  const text = `${actor?.name || "A teammate"} started a meeting.`;
+
+  return Promise.all(
+    recipientIds.map(async (recipientId) => {
+      const notification = await Notification.create({
+        recipientId,
+        title: groupName,
+        text,
+        type: "meeting",
+        relatedId: meetingId,
+        onModel: "ChatMeeting",
+        link: "",
+      });
+
+      emitNotificationToUser(recipientId, notification);
+      return notification;
+    })
+  );
+};
+
 /**
  * Logic for notifying about issue-related events
  */
@@ -461,6 +495,7 @@ const notifyGitPushEvent = async ({
 
 module.exports = {
   createNotification,
+  notifyGroupMeetingStarted,
   notifyGitPushEvent,
   notifyIssueEvent,
   notifySprintEvent,

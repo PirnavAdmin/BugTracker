@@ -303,6 +303,11 @@ const NotificationButton = ({ user }) => {
                       )}
                     />
                     <span className="min-w-0 flex-1">
+                      {normalizedNotification.title ? (
+                        <span className="block text-sm font-bold leading-5 text-slate-950 dark:text-slate-100">
+                          {normalizedNotification.title}
+                        </span>
+                      ) : null}
                       <span className="block text-sm font-semibold leading-5 text-slate-900">
                         {normalizedNotification.text}
                       </span>

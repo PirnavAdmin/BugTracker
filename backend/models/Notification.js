@@ -10,6 +10,11 @@ const notificationSchema = new Schema(
       required: true,
       index: true,
     },
+    title: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     text: {
       type: String,
       required: true,

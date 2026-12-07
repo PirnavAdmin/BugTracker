@@ -3,6 +3,7 @@ const { Server } = require("socket.io");
 const CallLog = require("./models/CallLog.model");
 const CallParticipant = require("./models/CallParticipant.model");
 const Conversation = require("./models/Conversation.model");
+const ChatMeeting = require("./models/ChatMeeting");
 const Message = require("./models/Message.model");
 const User = require("./models/User");
 const {
@@ -13,6 +14,7 @@ const {
   markConversationSeen,
 } = require("./controllers/chat.controller");
 const { setPresence } = require("./services/presenceService");
+const { notifyGroupMeetingStarted } = require("./services/notificationService");
 const { normalizeWorkspaceId } = require("./utils/workspace");
 const { hasAdminAccess } = require("./utils/roles");
 
@@ -700,6 +702,49 @@ const setupChatSocket = (server) => {
         callback?.({
           ok: false,
           error: error?.message || "Unable to mark messages as seen",
+        });
+      }
+    });
+
+    socket.on("meeting:started", async (payload = {}, callback) => {
+      try {
+        const conversation = await loadConversationForUser(
+          payload.conversationId,
+          socket.user,
+          { lean: true }
+        );
+
+        if (!conversation) {
+          throw new Error("Conversation not found or inaccessible");
+        }
+
+        if (conversation.type === "direct") {
+          throw new Error("Meeting notifications are only available for group conversations");
+        }
+
+        const meeting = await ChatMeeting.findOne({
+          _id: payload.meetingId,
+          conversationId: conversation._id,
+          workspaceId: socket.user.workspaceId,
+        })
+          .select("_id scheduledBy")
+          .lean();
+
+        if (!meeting || objectIdString(meeting.scheduledBy) !== objectIdString(socket.user._id)) {
+          throw new Error("Only the meeting host can announce that it has started");
+        }
+
+        const notifications = await notifyGroupMeetingStarted({
+          conversation,
+          actor: socket.user,
+          meetingId: meeting._id,
+        });
+
+        callback?.({ ok: true, notifiedCount: notifications.length });
+      } catch (error) {
+        callback?.({
+          ok: false,
+          error: error?.message || "Unable to notify group members",
         });
       }
     });
