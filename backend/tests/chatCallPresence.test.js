@@ -44,10 +44,20 @@ const fixture = () => {
     jsonwebtoken: {},
     "socket.io": { Server: function () { return io; } },
     "./models/CallLog.model": {
+      async create(data) {
+        call = {
+          _id: "dddddddddddddddddddddddd",
+          createdAt: new Date(),
+          ...data,
+          async save() {},
+        };
+        return call;
+      },
       findOne(filter) { queries.push(filter); return query(matches(filter) ? call : null); },
       findById: () => query(call),
     },
     "./models/CallParticipant.model": {
+      insertMany: async () => [],
       findOneAndUpdate: async () => ({}), updateMany: async () => ({}), find: () => query([]),
     },
     "./models/ChatMeeting": {
@@ -112,7 +122,7 @@ const fixture = () => {
   };
   return {
     connect, setCall, snapshot, presencePayload, invoke,
-    queries, meetingNotifications,
+    queries, meetingNotifications, getCall: () => call,
   };
 };
 
@@ -156,6 +166,32 @@ test("only the meeting host can announce a group meeting start", async () => {
     "Only the meeting host can announce that it has started"
   );
   assert.equal(f.meetingNotifications.length, 0);
+});
+
+test("Meet Now starts an audio-only group room and notifies without incoming call popups", async () => {
+  const f = fixture();
+  const host = await f.connect("host-tab", "caller");
+  const member = await f.connect("member-tab", "receiver");
+
+  await f.invoke(host, "call:start", {
+    conversationId: "conversation",
+    callType: "video",
+    meetNow: true,
+  });
+
+  assert.equal(f.getCall().scope, "group");
+  assert.equal(f.getCall().callType, "audio");
+  assert.equal(f.meetingNotifications.length, 1);
+  assert.equal(f.meetingNotifications[0].conversation.name, "Bug Tracking System");
+  assert.equal(f.meetingNotifications[0].meetingId, undefined);
+  assert.equal(
+    member.received.some(({ event }) => event === "call:incoming"),
+    false
+  );
+  assert.equal(
+    host.received.some(({ event }) => event === "call:outgoing"),
+    true
+  );
 });
 
 test("accepted audio/video calls broadcast per-user state to remote observers and clear on hangup", async () => {

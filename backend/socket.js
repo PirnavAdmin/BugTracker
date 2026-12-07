@@ -763,7 +763,7 @@ const setupChatSocket = (server) => {
 
     socket.on("call:start", async (payload = {}, callback) => {
       try {
-        const callType = payload.callType === "video" ? "video" : "audio";
+        const requestedCallType = payload.callType === "video" ? "video" : "audio";
         const conversation = await loadConversationForUser(
           payload.conversationId,
           socket.user,
@@ -775,6 +775,8 @@ const setupChatSocket = (server) => {
         }
 
         const isGroupCall = conversation.type !== "direct";
+        const isMeetNow = isGroupCall && payload.meetNow === true;
+        const callType = isMeetNow ? "audio" : requestedCallType;
         const receiverId = isGroupCall ? "" : objectIdString(payload.receiverId);
         const participantIds = (conversation.participants || []).map(objectIdString);
 
@@ -889,7 +891,9 @@ const setupChatSocket = (server) => {
           [socket.user._id],
           isGroupCall ? "in-group-call" : "ringing"
         );
-        setCallPresence(io, socket.user.workspaceId, incomingCallParticipantIds, "ringing");
+        if (!isMeetNow) {
+          setCallPresence(io, socket.user.workspaceId, incomingCallParticipantIds, "ringing");
+        }
 
         const caller = {
           _id: socket.user._id,
@@ -909,23 +913,30 @@ const setupChatSocket = (server) => {
           createdAt: call.createdAt,
         });
 
-        if (isGroupCall) {
+        if (isGroupCall && !isMeetNow) {
           incomingCallParticipantIds.forEach((participantId) => {
             io.to(userRoomName(participantId)).emit("call:incoming", basePayload);
           });
-        } else {
+        } else if (!isGroupCall) {
           io.to(userRoomName(receiverId)).emit("call:incoming", basePayload);
         }
         io.to(userRoomName(socket.user._id)).emit("call:outgoing", basePayload);
-        await emitCallMessage({
-          io,
-          call,
-          actor: socket.user,
-          message:
-            isGroupCall
-              ? `${socket.user.name || "A teammate"} started a meeting.`
-              : payload.notifyMessage || `${callType === "video" ? "Video" : "Audio"} call started`,
-        });
+        if (isMeetNow) {
+          await notifyGroupMeetingStarted({
+            conversation,
+            actor: socket.user,
+          });
+        } else {
+          await emitCallMessage({
+            io,
+            call,
+            actor: socket.user,
+            message:
+              isGroupCall
+                ? `${socket.user.name || "A teammate"} started a meeting.`
+                : payload.notifyMessage || `${callType === "video" ? "Video" : "Audio"} call started`,
+          });
+        }
         await emitCallParticipants(io, call._id);
         callback?.({ ok: true, call: basePayload });
       } catch (error) {

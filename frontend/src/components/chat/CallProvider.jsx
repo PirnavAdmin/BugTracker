@@ -1263,7 +1263,15 @@ export const CallProvider = ({ children }) => {
   const launchCallWithSetup = useCallback(
     async (setup, { openSetupOnPermissionError = false } = {}) => {
       if (!setup) return false;
-      const { mode, callType, conversation, call, meetingId = "", notifyMessage = "" } = setup;
+      const {
+        mode,
+        callType,
+        conversation,
+        call,
+        meetingId = "",
+        notifyMessage = "",
+        meetNow = false,
+      } = setup;
 
       try {
         setError("");
@@ -1296,6 +1304,7 @@ export const CallProvider = ({ children }) => {
             callType,
             meetingId: String(meetingId || ""),
             notifyMessage: String(notifyMessage || ""),
+            meetNow: Boolean(meetNow),
           },
           (response) => {
             callStartPendingRef.current = false;
@@ -1326,7 +1335,7 @@ export const CallProvider = ({ children }) => {
   );
 
   const startCall = useCallback(
-    async ({ conversation, callType, meetingId = "", notifyMessage = "" }) => {
+    async ({ conversation, callType, meetingId = "", notifyMessage = "", meetNow = false }) => {
       if (!conversation) {
         return;
       }
@@ -1347,6 +1356,8 @@ export const CallProvider = ({ children }) => {
       }
 
       const isGroup = conversation.type !== "direct";
+      const isMeetNow = isGroup && meetNow === true;
+      const selectedCallType = isMeetNow ? "audio" : callType;
       const receiver = (conversation.participants || []).find(
         (participant) => getId(participant) !== getId(user)
       );
@@ -1359,9 +1370,16 @@ export const CallProvider = ({ children }) => {
       checkingPermissionRef.current = true;
       try {
         setError("");
-        setIsCameraOff(callType !== "video");
-        const setupPayload = { mode: "start", conversation, callType, meetingId, notifyMessage };
-        const permission = await queryBrowserMediaPermission(callType);
+        setIsCameraOff(selectedCallType !== "video");
+        const setupPayload = {
+          mode: "start",
+          conversation,
+          callType: selectedCallType,
+          meetingId,
+          notifyMessage,
+          meetNow: isMeetNow,
+        };
+        const permission = await queryBrowserMediaPermission(selectedCallType);
 
         if (permission.granted) {
           await launchCallWithSetup(setupPayload, { openSetupOnPermissionError: true });

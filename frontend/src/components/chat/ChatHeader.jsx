@@ -484,7 +484,7 @@ const ChatHeader = memo(
                 )}
                 onClick={() => isJoiningActiveCall
                   ? joinCall(activeChannelCall)
-                  : startCall({ conversation, callType: "video" })}
+                  : startCall({ conversation, callType: "audio", meetNow: true })}
                 disabled={activeChannelCall ? Boolean(activeCall) : !isGroupCallAvailable}
                 title={isJoiningActiveCall ? "Join meeting" : "Meet now"}
               >
