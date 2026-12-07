@@ -27,6 +27,7 @@ test("Teams Chat Enhancements", async (t) => {
     workspaceId: "test-teams-ws",
   };
 
+  const reactionEvents = [];
   const conversation = {
     _id: ids.conversation,
     workspaceId: "test-teams-ws",
@@ -104,6 +105,11 @@ test("Teams Chat Enhancements", async (t) => {
     "../models/CallLog.model": {},
     "../models/QuickChatHandled.model": {},
     "../models/User": {},
+    "../socket": {
+      emitToUser: (recipientId, eventName, payload) => {
+        reactionEvents.push({ recipientId: String(recipientId), eventName, payload });
+      },
+    },
     "../utils/asyncHandler": (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next),
     "../utils/workspace": { normalizeWorkspaceId: (id) => id || "test-teams-ws" },
     "../services/storage": {
@@ -195,6 +201,14 @@ test("Teams Chat Enhancements", async (t) => {
     assert.equal(jsonResult1.reactions.length, 1);
     assert.equal(jsonResult1.reactions[0].emoji, "👍");
     assert.equal(String(jsonResult1.reactions[0].userId), String(user2._id));
+    assert.deepEqual(
+      reactionEvents.map(({ recipientId, eventName }) => [recipientId, eventName]),
+      [
+        [ids.user1, "message:reaction_updated"],
+        [ids.user2, "message:reaction_updated"],
+      ]
+    );
+    assert.equal(reactionEvents[0].payload.messageId, String(msg._id));
 
     // User 2 reacts with 👍 again (should remove reaction)
     let jsonResult2 = null;
@@ -209,6 +223,7 @@ test("Teams Chat Enhancements", async (t) => {
     await toggleMessageReaction(req1, res2);
     assert.ok(jsonResult2);
     assert.equal(jsonResult2.reactions.length, 0);
+    assert.equal(reactionEvents.length, 4);
   });
 
   await t.test("edits message and marks it as edited", async () => {

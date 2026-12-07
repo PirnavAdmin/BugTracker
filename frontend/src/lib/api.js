@@ -1340,6 +1340,11 @@ export const fetchChatActivity = async () => {
   return response.data?.activities || [];
 };
 
+export const markChatActivityRead = async () => {
+  const response = await api.post("/chat/activity/read");
+  return response.data;
+};
+
 export const sendChatMessage = async (payload) => {
   const response = await api.post("/chat/messages", payload);
   return response.data?.message || response.data;

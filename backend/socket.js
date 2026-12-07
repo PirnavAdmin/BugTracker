@@ -494,13 +494,21 @@ const setupChatSocket = (server) => {
 
     socket.on("message:react", async (payload = {}, callback) => {
       try {
-        const { conversationId, messageId, emoji } = payload;
+        const { messageId, emoji } = payload;
         if (!messageId || !emoji) {
           throw new Error("Message ID and emoji are required");
         }
         const message = await Message.findById(messageId);
         if (!message || message.deleted) {
           throw new Error("Message not found or deleted");
+        }
+        const conversation = await loadConversationForUser(
+          message.conversationId,
+          socket.user,
+          { lean: true }
+        );
+        if (!conversation) {
+          throw new Error("Message not found or inaccessible");
         }
         const currentMetadata =
           message.metadata && typeof message.metadata === "object" && !Array.isArray(message.metadata)
@@ -533,8 +541,12 @@ const setupChatSocket = (server) => {
           .populate("senderId", "name email role avatar color")
           .lean();
 
-        io.to(roomName(conversationId || message.conversationId)).emit("message:reaction_updated", {
-          conversationId: String(conversationId || message.conversationId),
+        const resolvedConversationId = objectIdString(conversation._id);
+        const participantRooms = (conversation.participants || [])
+          .map((participant) => userRoomName(objectIdString(participant)))
+          .filter(Boolean);
+        io.to([roomName(resolvedConversationId), ...participantRooms]).emit("message:reaction_updated", {
+          conversationId: resolvedConversationId,
           messageId: String(message._id),
           reactions: currentReactions,
           message: populatedMessage,

@@ -15,6 +15,22 @@ const notificationSchema = new Schema(
       trim: true,
       default: "",
     },
+    actorId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    conversationId: {
+      type: Schema.Types.ObjectId,
+      ref: "Conversation",
+      default: null,
+      index: true,
+    },
+    activityAction: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     text: {
       type: String,
       required: true,
@@ -22,7 +38,7 @@ const notificationSchema = new Schema(
     },
     type: {
       type: String,
-      enum: ["assignment", "status_change", "team_queue", "sprint", "meeting", "git_push", "other"],
+      enum: ["assignment", "status_change", "team_queue", "sprint", "meeting", "group", "git_push", "other"],
       default: "other",
     },
     relatedId: {

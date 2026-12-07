@@ -3,9 +3,11 @@ const path = require("path");
 const multer = require("multer");
 const mongoose = require("mongoose");
 const ChatMeeting = require("../models/ChatMeeting");
+const CallParticipant = require("../models/CallParticipant.model");
 const Conversation = require("../models/Conversation.model");
 const CallLog = require("../models/CallLog.model");
 const Message = require("../models/Message.model");
+const Notification = require("../models/Notification");
 const QuickChatHandled = require("../models/QuickChatHandled.model");
 const Project = require("../models/Project");
 const ProjectTeam = require("../models/ProjectTeam");
@@ -14,7 +16,10 @@ const TeamMember = require("../models/TeamMember");
 const User = require("../models/User");
 const { buildAppUrl } = require("../config/env");
 const { sendChatMeetingInviteEmail } = require("../services/emailService");
-const { createNotification } = require("../services/notificationService");
+const {
+  createNotification,
+  notifyGroupChatUpdate,
+} = require("../services/notificationService");
 const asyncHandler = require("../utils/asyncHandler");
 const { deleteS3Object, getS3ObjectStream, uploadToS3 } = require("../utils/s3");
 const { confirmStorage, releaseStorage, reserveStorage } = require("../services/storageUsageService");
@@ -87,6 +92,12 @@ const conversationPopulation = [
 ];
 
 const objectIdString = (value) => String(value?._id || value || "");
+const getConversationName = (conversation = {}) =>
+  conversation.displayNameOverride ||
+  conversation.name ||
+  conversation.projectId?.name ||
+  conversation.teamId?.name ||
+  (conversation.type === "direct" ? "Direct message" : "Group chat");
 
 const ensureChatAccess = (req, res) => {
   if (!req.user) {
@@ -348,6 +359,19 @@ const renameConversation = asyncHandler(async (req, res) => {
   }
   const payload = { conversationId: objectIdString(updated._id), name: updated.displayNameOverride,
     displayNameOverride: updated.displayNameOverride, nameUpdatedAt: updated.nameUpdatedAt };
+  if (conversation.type === "group") {
+    await notifyGroupChatUpdate({
+      conversation: {
+        ...conversation,
+        _id: updated._id,
+        name: updated.displayNameOverride,
+        displayNameOverride: updated.displayNameOverride,
+      },
+      actor: req.user,
+      activityAction: "renamed the group",
+      text: `${req.user.name || "A teammate"} renamed the group to "${name}".`,
+    });
+  }
   for (const participant of conversation.participants) {
     require("../socket").emitToUser(objectIdString(participant), "conversation_renamed", payload);
   }
@@ -1172,6 +1196,12 @@ const createConversation = asyncHandler(async (req, res) => {
   const populated = await populateConversation(
     Conversation.findById(conversation._id)
   ).lean();
+  await notifyGroupChatUpdate({
+    conversation: populated,
+    actor: req.user,
+    activityAction: "created the group",
+    text: `${req.user.name || "A teammate"} created the group.`,
+  });
 
   res.status(201).json({
     conversation: await serializeConversationForUser(populated, req.user),
@@ -1289,6 +1319,12 @@ const addConversationParticipants = asyncHandler(async (req, res) => {
   const populatedConversation = await populateConversation(
     Conversation.findById(conversation._id)
   ).lean();
+  await notifyGroupChatUpdate({
+    conversation: populatedConversation,
+    actor: req.user,
+    activityAction: "updated group members",
+    text: `${req.user.name || "A teammate"} added members to the group.`,
+  });
 
   res.status(200).json({
     conversation: await serializeConversationForUser(populatedConversation, req.user),
@@ -1346,6 +1382,12 @@ const removeConversationParticipant = asyncHandler(async (req, res) => {
   const populatedConversation = await populateConversation(
     Conversation.findById(conversation._id)
   ).lean();
+  await notifyGroupChatUpdate({
+    conversation: populatedConversation,
+    actor: req.user,
+    activityAction: "updated group members",
+    text: `${req.user.name || "A teammate"} removed a member from the group.`,
+  });
 
   res.status(200).json({
     conversation: await serializeConversationForUser(populatedConversation, req.user),
@@ -1441,12 +1483,10 @@ const getChatActivity = asyncHandler(async (req, res) => {
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
   })
-    .select("_id name type channelType projectId teamId historyClearedAt")
+    .select("_id name displayNameOverride type channelType projectId teamId historyClearedAt")
+    .populate("projectId", "_id name")
+    .populate("teamId", "_id name")
     .lean();
-
-  if (!conversations.length) {
-    return res.status(200).json({ activities: [] });
-  }
 
   const visibleConversationFilters = conversations.map((conversation) => {
     const clearedAt = clearedAtFor(conversation, req.user._id);
@@ -1455,44 +1495,154 @@ const getChatActivity = asyncHandler(async (req, res) => {
       ...(clearedAt ? { createdAt: { $gt: new Date(clearedAt) } } : {}),
     };
   });
-  const messages = await Message.find({
-    deleted: false,
-    $and: [
-      { $or: visibleConversationFilters },
-      {
-        $or: [
-          { senderId: req.user._id, "metadata.reactions.0": { $exists: true } },
-          { "metadata.mentions": userId },
-        ],
-      },
-    ],
-  })
-    .populate("senderId", userSelect)
-    .sort({ updatedAt: -1, createdAt: -1 })
-    .limit(250)
-    .lean();
+  const [messages, replyMessages, missedCalls, missedGroupParticipants, savedActivities] = await Promise.all([
+    conversations.length
+      ? Message.find({
+          deleted: false,
+          $and: [
+            { $or: visibleConversationFilters },
+            {
+              $or: [
+                { senderId: req.user._id, "metadata.reactions.0": { $exists: true } },
+                { "metadata.mentions": userId },
+              ],
+            },
+          ],
+        })
+          .populate("senderId", userSelect)
+          .sort({ updatedAt: -1, createdAt: -1 })
+          .limit(250)
+          .lean()
+      : [],
+    conversations.length
+      ? Message.find({
+          deleted: false,
+          $and: [
+            { $or: visibleConversationFilters },
+            { senderId: { $ne: req.user._id } },
+            { "metadata.replyTo.id": { $exists: true, $ne: "" } },
+          ],
+        })
+          .populate("senderId", userSelect)
+          .sort({ createdAt: -1 })
+          .limit(250)
+          .lean()
+      : [],
+    CallLog.find({
+      workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+      receiverId: req.user._id,
+      scope: "direct",
+      status: "Missed",
+    })
+      .populate("callerId", userSelect)
+      .sort({ endTime: -1, createdAt: -1 })
+      .limit(100)
+      .lean(),
+    CallParticipant.find({
+      userId: req.user._id,
+      status: "Missed",
+    })
+      .populate({
+        path: "callId",
+        match: {
+          workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+          scope: "group",
+        },
+        populate: { path: "callerId", select: userSelect },
+      })
+      .sort({ leftAt: -1, updatedAt: -1 })
+      .limit(100)
+      .lean(),
+    Notification.find({
+      recipientId: req.user._id,
+      type: { $in: ["meeting", "group"] },
+    })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean(),
+  ]);
 
   const conversationById = new Map(
     conversations.map((conversation) => [objectIdString(conversation._id), conversation])
   );
   const activities = [];
+  const readAt = req.user.chatActivityReadAt
+    ? new Date(req.user.chatActivityReadAt)
+    : null;
+  const addActivity = (activity) => {
+    const createdAt = activity.createdAt ? new Date(activity.createdAt) : null;
+    activities.push({
+      ...activity,
+      isRead: Boolean(
+        readAt &&
+          createdAt &&
+          !Number.isNaN(createdAt.getTime()) &&
+          createdAt <= readAt
+      ),
+    });
+  };
+  const reactionUserIds = [
+    ...new Set(
+      messages.flatMap((message) =>
+        (message.metadata?.reactions || [])
+          .map((reaction) => objectIdString(reaction?.userId))
+          .filter((reactionUserId) =>
+            reactionUserId &&
+            reactionUserId !== userId &&
+            isValidObjectId(reactionUserId)
+          )
+      )
+    ),
+  ];
+  const replyTargetIds = [
+    ...new Set(
+      replyMessages
+        .map((message) => objectIdString(message.metadata?.replyTo?.id))
+        .filter((messageId) => messageId && isValidObjectId(messageId))
+    ),
+  ];
+  const [reactionUsers, repliedToMessages] = await Promise.all([
+    reactionUserIds.length
+      ? User.find({ _id: { $in: reactionUserIds } })
+          .select("_id name avatarUrl")
+          .lean()
+      : [],
+    replyTargetIds.length
+      ? Message.find({
+          _id: { $in: replyTargetIds },
+          senderId: req.user._id,
+          deleted: false,
+        })
+          .select("_id conversationId")
+          .lean()
+      : [],
+  ]);
+  const reactionUserById = new Map(
+    reactionUsers.map((reactionUser) => [objectIdString(reactionUser._id), reactionUser])
+  );
+  const repliedToMessageById = new Map(
+    repliedToMessages.map((message) => [objectIdString(message._id), message])
+  );
+
   messages.forEach((message) => {
     const conversationId = objectIdString(message.conversationId);
     const conversation = conversationById.get(conversationId);
     const senderId = objectIdString(message.senderId);
     const preview = String(message.message || "Attachment").slice(0, 180);
-    const conversationName =
-      conversation?.name || conversation?.projectId?.name || conversation?.teamId?.name ||
-      (conversation?.type === "direct" ? "Direct message" : "Group chat");
+    const conversationName = getConversationName(conversation);
 
     if (senderId === userId) {
       (message.metadata?.reactions || []).forEach((reaction, index) => {
-        if (objectIdString(reaction?.userId) === userId) return;
-        activities.push({
+        const actorId = objectIdString(reaction?.userId);
+        if (actorId === userId) return;
+        const reactionUser = reactionUserById.get(actorId);
+        addActivity({
           id: `${objectIdString(message._id)}-reaction-${index}`,
           type: "reaction",
-          actorName: reaction?.userName || "A teammate",
-          actorAvatar: "",
+          actorId,
+          actorName: reactionUser?.name || reaction?.userName || "A teammate",
+          actorAvatar: reactionUser?.avatarUrl || "",
+          activityAction: "reacted to your message",
           emoji: reaction?.emoji || "👍",
           conversationId,
           conversationName,
@@ -1506,11 +1656,13 @@ const getChatActivity = asyncHandler(async (req, res) => {
     if (senderId !== userId && (message.metadata?.mentions || []).some(
       (mentionedUserId) => objectIdString(mentionedUserId?.userId || mentionedUserId) === userId
     )) {
-      activities.push({
+      addActivity({
         id: `${objectIdString(message._id)}-mention-${userId}`,
         type: "mention",
+        actorId: senderId,
         actorName: message.senderId?.name || "A teammate",
         actorAvatar: message.senderId?.avatarUrl || "",
+        activityAction: "mentioned you",
         emoji: "",
         conversationId,
         conversationName,
@@ -1521,8 +1673,182 @@ const getChatActivity = asyncHandler(async (req, res) => {
     }
   });
 
+  replyMessages.forEach((message) => {
+    const messageId = objectIdString(message._id);
+    const conversationId = objectIdString(message.conversationId);
+    const parentId = objectIdString(message.metadata?.replyTo?.id);
+    const repliedToMessage = repliedToMessageById.get(parentId);
+
+    if (
+      !repliedToMessage ||
+      objectIdString(repliedToMessage.conversationId) !== conversationId
+    ) {
+      return;
+    }
+
+    addActivity({
+      id: `${messageId}-reply-${userId}`,
+      type: "reply",
+      actorId: objectIdString(message.senderId),
+      actorName: message.senderId?.name || "A teammate",
+      actorAvatar: message.senderId?.avatarUrl || "",
+      activityAction: "replied to your message",
+      conversationId,
+      conversationName: getConversationName(conversationById.get(conversationId)),
+      messageId,
+      messagePreview: String(message.message || "Attachment").slice(0, 180),
+      createdAt: message.createdAt,
+    });
+  });
+
+  missedCalls.forEach((call) => {
+    const conversationId = objectIdString(call.conversationId);
+    addActivity({
+      id: `${objectIdString(call._id)}-missed-call`,
+      type: "call",
+      actorId: objectIdString(call.callerId),
+      actorName: call.callerId?.name || "A teammate",
+      actorAvatar: call.callerId?.avatarUrl || "",
+      activityAction: "called you (missed)",
+      conversationId,
+      conversationName: getConversationName(conversationById.get(conversationId)),
+      callId: objectIdString(call._id),
+      messagePreview: `${call.callType === "video" ? "Video" : "Audio"} call`,
+      createdAt: call.endTime || call.createdAt,
+    });
+  });
+
+  missedGroupParticipants.forEach((participant) => {
+    const call = participant.callId;
+    if (!call || typeof call !== "object") return;
+    const conversationId = objectIdString(call.conversationId);
+    addActivity({
+      id: `${objectIdString(call._id)}-missed-group-call`,
+      type: "call",
+      actorId: objectIdString(call.callerId),
+      actorName: call.callerId?.name || "A teammate",
+      actorAvatar: call.callerId?.avatarUrl || "",
+      activityAction: "started a group call you missed",
+      conversationId,
+      conversationName: getConversationName(conversationById.get(conversationId)),
+      callId: objectIdString(call._id),
+      messagePreview: `${call.callType === "video" ? "Video" : "Audio"} group call`,
+      createdAt: participant.leftAt || participant.updatedAt || participant.createdAt,
+    });
+  });
+
+  const meetingIds = [
+    ...new Set(
+      savedActivities
+        .filter(
+          (notification) =>
+            notification.type === "meeting" &&
+            notification.onModel === "ChatMeeting" &&
+            notification.relatedId
+        )
+        .map((notification) => objectIdString(notification.relatedId))
+        .filter((meetingId) => isValidObjectId(meetingId))
+    ),
+  ];
+  const notificationActorIds = [
+    ...new Set(
+      savedActivities
+        .map((notification) => objectIdString(notification.actorId))
+        .filter((actorId) => actorId && isValidObjectId(actorId))
+    ),
+  ];
+  const [relatedMeetings, notificationActors] = await Promise.all([
+    meetingIds.length
+      ? ChatMeeting.find({
+          _id: { $in: meetingIds },
+          workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+        })
+          .populate("scheduledBy", userSelect)
+          .populate({
+            path: "conversationId",
+            select: "_id name displayNameOverride projectId teamId type",
+            populate: [
+              { path: "projectId", select: "_id name" },
+              { path: "teamId", select: "_id name" },
+            ],
+          })
+          .lean()
+      : [],
+    notificationActorIds.length
+      ? User.find({ _id: { $in: notificationActorIds } })
+          .select(userSelect)
+          .lean()
+      : [],
+  ]);
+  const relatedMeetingById = new Map(
+    relatedMeetings.map((meeting) => [objectIdString(meeting._id), meeting])
+  );
+  const notificationActorById = new Map(
+    notificationActors.map((actor) => [objectIdString(actor._id), actor])
+  );
+
+  savedActivities.forEach((notification) => {
+    const meeting = relatedMeetingById.get(objectIdString(notification.relatedId));
+    const actor =
+      notificationActorById.get(objectIdString(notification.actorId)) ||
+      meeting?.scheduledBy;
+    const meetingConversation =
+      typeof meeting?.conversationId === "object"
+        ? meeting.conversationId
+        : conversationById.get(objectIdString(notification.conversationId));
+    const conversationId =
+      objectIdString(notification.conversationId) ||
+      objectIdString(meetingConversation);
+    const conversation =
+      conversationById.get(conversationId) || meetingConversation;
+    const isMeeting = notification.type === "meeting";
+    const notificationText = String(notification.text || "");
+    const activityAction = isMeeting
+      ? notification.activityAction ||
+        (/started a meeting/i.test(notificationText)
+          ? "started a meeting"
+          : "scheduled a meeting")
+      : notification.activityAction || "updated the group";
+
+    addActivity({
+      id: objectIdString(notification._id),
+      type: isMeeting ? "meeting" : "group",
+      actorId: objectIdString(actor),
+      actorName: actor?.name || "A teammate",
+      actorAvatar: actor?.avatarUrl || "",
+      activityAction,
+      conversationId,
+      conversationName:
+        notification.title || getConversationName(conversation),
+      meetingId: isMeeting ? objectIdString(notification.relatedId) : "",
+      messagePreview: isMeeting
+        ? meeting?.title || notificationText
+        : notificationText,
+      createdAt: notification.createdAt,
+    });
+  });
+
   activities.sort((left, right) => new Date(right.createdAt) - new Date(left.createdAt));
   res.status(200).json({ activities: activities.slice(0, 100) });
+});
+
+const markChatActivityRead = asyncHandler(async (req, res) => {
+  ensureChatAccess(req, res);
+  const readAt = new Date();
+  const result = await User.updateOne(
+    {
+      _id: req.user._id,
+      workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+    },
+    { $set: { chatActivityReadAt: readAt } }
+  );
+
+  if (!result.matchedCount) {
+    res.status(404);
+    throw new Error("User not found");
+  }
+
+  res.status(200).json({ readAt });
 });
 
 const downloadChatAttachment = asyncHandler(async (req, res) => {
@@ -1679,6 +2005,16 @@ const toggleMessageReaction = asyncHandler(async (req, res) => {
   const populatedMessage = await Message.findById(message._id)
     .populate("senderId", userSelect)
     .lean();
+  const { emitToUser } = require("../socket");
+  const reactionUpdate = {
+    conversationId: objectIdString(conversation._id),
+    messageId: objectIdString(message._id),
+    reactions: currentReactions,
+    message: populatedMessage,
+  };
+  (conversation.participants || []).forEach((participantId) => {
+    emitToUser(participantId, "message:reaction_updated", reactionUpdate);
+  });
 
   res.json({
     message: populatedMessage,
@@ -2103,6 +2439,10 @@ const scheduleMeeting = asyncHandler(async (req, res) => {
       .map((participant) =>
         createNotification({
           recipientId: participant.userId,
+          title: meetingTitle,
+          actorId: req.user._id,
+          conversationId: conversation._id,
+          activityAction: "scheduled a meeting",
           text: notificationText,
           type: "meeting",
           relatedId: meeting._id,
@@ -2179,7 +2519,9 @@ const updateMeeting = asyncHandler(async (req, res) => {
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
   })
-    .select("_id")
+    .select("_id name displayNameOverride type participants projectId teamId")
+    .populate("projectId", "_id name")
+    .populate("teamId", "_id name")
     .lean();
 
   if (!conversation) {
@@ -2261,6 +2603,26 @@ const updateMeeting = asyncHandler(async (req, res) => {
     conversation: fullConversation,
     message: chatMessage,
   });
+  const meetingConversationName = getConversationName(conversation);
+  const updateText = `Meeting "${meeting.title}" was updated.`;
+  await Promise.all(
+    (conversation.participants || [])
+      .filter((participantId) => objectIdString(participantId) !== objectIdString(req.user._id))
+      .map((participantId) =>
+        createNotification({
+          recipientId: participantId,
+          title: meetingConversationName,
+          actorId: req.user._id,
+          conversationId: conversation._id,
+          activityAction: "updated a meeting",
+          text: updateText,
+          type: "meeting",
+          relatedId: meeting._id,
+          onModel: "ChatMeeting",
+          link: "",
+        })
+      )
+  );
 
   res.status(200).json({
     message: "Meeting updated successfully",
@@ -2292,7 +2654,9 @@ const deleteMeeting = asyncHandler(async (req, res) => {
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
   })
-    .select("_id")
+    .select("_id name displayNameOverride type participants projectId teamId")
+    .populate("projectId", "_id name")
+    .populate("teamId", "_id name")
     .lean();
 
   if (!conversation) {
@@ -2336,6 +2700,24 @@ const deleteMeeting = asyncHandler(async (req, res) => {
     conversation: fullConversation,
     message: chatMessage,
   });
+  await Promise.all(
+    (conversation.participants || [])
+      .filter((participantId) => objectIdString(participantId) !== objectIdString(req.user._id))
+      .map((participantId) =>
+        createNotification({
+          recipientId: participantId,
+          title: getConversationName(conversation),
+          actorId: req.user._id,
+          conversationId: conversation._id,
+          activityAction: "cancelled a meeting",
+          text: `Meeting "${meeting.title}" was cancelled.`,
+          type: "meeting",
+          relatedId: meeting._id,
+          onModel: "ChatMeeting",
+          link: "",
+        })
+      )
+  );
 
   res.status(200).json({
     message: "Meeting deleted successfully",
@@ -2410,6 +2792,7 @@ module.exports = {
   getMeetings,
   getMessages,
   getChatActivity,
+  markChatActivityRead,
   handleQuickChatMessage,
   loadConversationForUser,
   markConversationSeen,

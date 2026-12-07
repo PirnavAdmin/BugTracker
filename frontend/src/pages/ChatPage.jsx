@@ -24,6 +24,7 @@ import {
   deleteChatMeeting,
   fetchChatActivity,
   fetchAllChatMeetings,
+  markChatActivityRead,
   scheduleChatMeeting,
   updateChatMeeting,
 } from "@/lib/api";
@@ -40,6 +41,7 @@ const ChatPage = () => {
   const [activeModule, setActiveModule] = useState("chats");
   const [activities, setActivities] = useState([]);
   const [isLoadingActivity, setIsLoadingActivity] = useState(false);
+  const [isMarkingActivityRead, setIsMarkingActivityRead] = useState(false);
   const [activityError, setActivityError] = useState("");
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -191,17 +193,51 @@ const ChatPage = () => {
     }
   }, []);
 
+  const handleMarkAllActivityRead = useCallback(async () => {
+    if (isMarkingActivityRead) return;
+    setIsMarkingActivityRead(true);
+    try {
+      const response = await markChatActivityRead();
+      const readAt = new Date(response?.readAt || Date.now());
+      setActivities((current) =>
+        current.map((activity) => ({
+          ...activity,
+          isRead:
+            activity.isRead ||
+            (activity.createdAt && new Date(activity.createdAt) <= readAt),
+        }))
+      );
+    } catch (error) {
+      setToast({
+        id: Date.now(),
+        type: "error",
+        message:
+          error?.response?.data?.message ||
+          error?.message ||
+          "Unable to mark chat activity as read.",
+      });
+    } finally {
+      setIsMarkingActivityRead(false);
+    }
+  }, [isMarkingActivityRead]);
+
   useEffect(() => {
     if (activeModule !== "activity") return undefined;
-    refreshActivity();
+    refreshActivity().catch(() => {});
     const socket = getChatSocket(token);
     const refreshOnChatChange = () => refreshActivity();
-    socket?.on("receive_message", refreshOnChatChange);
-    socket?.on("message:reaction_updated", refreshOnChatChange);
+    const activityEvents = [
+      "receive_message",
+      "message:reaction_updated",
+      "call:missed",
+      "call:ended",
+      "notification_received",
+      "conversation_renamed",
+    ];
+    activityEvents.forEach((eventName) => socket?.on(eventName, refreshOnChatChange));
     const refreshTimer = window.setInterval(refreshActivity, 30000);
     return () => {
-      socket?.off("receive_message", refreshOnChatChange);
-      socket?.off("message:reaction_updated", refreshOnChatChange);
+      activityEvents.forEach((eventName) => socket?.off(eventName, refreshOnChatChange));
       window.clearInterval(refreshTimer);
     };
   }, [activeModule, refreshActivity, token]);
@@ -731,7 +767,9 @@ const ChatPage = () => {
           <ChatActivityPanel
             activities={activities}
             error={activityError}
+            isMarkingRead={isMarkingActivityRead}
             isLoading={isLoadingActivity}
+            onMarkAllRead={handleMarkAllActivityRead}
             onSelect={handleSelectActivity}
             selectedActivityId={selectedActivity?.id}
           />

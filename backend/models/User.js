@@ -90,6 +90,10 @@ const userSchema = new Schema(
         default: null,
       },
     },
+    chatActivityReadAt: {
+      type: Date,
+      default: null,
+    },
     passwordResetOtpHash: {
       type: String,
       select: false,

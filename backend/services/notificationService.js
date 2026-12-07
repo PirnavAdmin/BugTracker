@@ -179,6 +179,10 @@ const getGitPushRecipientsForProject = async (project) => {
  */
 const createNotification = async ({
   recipientId,
+  title = "",
+  actorId = null,
+  conversationId = null,
+  activityAction = "",
   text,
   type,
   relatedId = null,
@@ -190,6 +194,10 @@ const createNotification = async ({
   try {
     const notification = await Notification.create({
       recipientId,
+      title,
+      actorId,
+      conversationId,
+      activityAction,
       text,
       type,
       relatedId,
@@ -206,12 +214,46 @@ const createNotification = async ({
   }
 };
 
+const getConversationName = (conversation = {}) =>
+  conversation.displayNameOverride ||
+  conversation.name ||
+  conversation.projectId?.name ||
+  conversation.teamId?.name ||
+  "Group chat";
+
+const notifyGroupChatUpdate = async ({
+  conversation,
+  actor,
+  activityAction,
+  text,
+}) => {
+  const actorId = String(actor?._id || "");
+  const recipientIds = Array.from(
+    new Set(
+      (conversation.participants || []).map((participant) =>
+        String(participant?._id || participant || "")
+      )
+    )
+  ).filter((recipientId) => recipientId && recipientId !== actorId);
+
+  return Promise.all(
+    recipientIds.map((recipientId) =>
+      createNotification({
+        recipientId,
+        title: getConversationName(conversation),
+        actorId: actor?._id,
+        conversationId: conversation._id,
+        activityAction,
+        text,
+        type: "group",
+        link: "",
+      })
+    )
+  );
+};
+
 const notifyGroupMeetingStarted = async ({ conversation, actor, meetingId }) => {
-  const groupName =
-    conversation.name ||
-    conversation.projectId?.name ||
-    conversation.teamId?.name ||
-    "Group channel";
+  const groupName = getConversationName(conversation);
   const actorId = String(actor?._id || "");
   const recipientIds = Array.from(
     new Set(
@@ -227,6 +269,9 @@ const notifyGroupMeetingStarted = async ({ conversation, actor, meetingId }) => 
       const notification = await Notification.create({
         recipientId,
         title: groupName,
+        actorId: actor?._id,
+        conversationId: conversation._id,
+        activityAction: "started a meeting",
         text,
         type: "meeting",
         relatedId: meetingId,
@@ -495,6 +540,7 @@ const notifyGitPushEvent = async ({
 
 module.exports = {
   createNotification,
+  notifyGroupChatUpdate,
   notifyGroupMeetingStarted,
   notifyGitPushEvent,
   notifyIssueEvent,

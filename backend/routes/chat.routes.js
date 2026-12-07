@@ -16,6 +16,7 @@ const {
   getMeetings,
   getMessages,
   getChatActivity,
+  markChatActivityRead,
   handleQuickChatMessage,
   removeConversationParticipant,
   scheduleMeeting,
@@ -34,6 +35,7 @@ const router = express.Router();
 router.get("/conversations", protect, getConversations);
 router.get("/quick-chat/active", protect, getActiveQuickChatMessages);
 router.get("/activity", protect, getChatActivity);
+router.post("/activity/read", protect, markChatActivityRead);
 router.post("/quick-chat/handle", protect, handleQuickChatMessage);
 router.post("/conversations", protect, createConversation);
 router.patch("/conversations/:id/name", protect, renameConversation);
