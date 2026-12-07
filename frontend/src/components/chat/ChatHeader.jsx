@@ -18,7 +18,6 @@ import {
   FileText,
   Pin,
   Search,
-  Star,
   Trash2,
   UsersRound,
   X,
@@ -168,7 +167,6 @@ const ChatHeader = memo(
     const canManageParticipants =
       conversation?.type === "group" && conversation?.channelType === "custom";
     const isPinned = Boolean(conversation?.isPinned);
-    const isStarred = Boolean(conversation?.isStarred);
     const isArchived = Boolean(conversation?.isArchived);
     const participantIds = useMemo(
       () => new Set(participants.map((participant) => getId(participant))),
@@ -662,19 +660,6 @@ const ChatHeader = memo(
                     {isPinned ? "Unpin chat" : "Pin chat"}
                   </span>
                   {isPinned ? <Check className="h-4 w-4 text-slate-900 dark:text-slate-100" /> : null}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-                  onClick={() => handleTogglePreference("isStarred")}
-                >
-                  <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                    <Star className="h-4 w-4" />
-                    {isStarred ? "Remove star" : "Star chat"}
-                  </span>
-                  {isStarred ? <Check className="h-4 w-4 text-slate-900 dark:text-slate-100" /> : null}
                 </button>
                 <button
                   type="button"

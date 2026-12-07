@@ -351,12 +351,12 @@ test("remote call presence updates header and selected/unselected DM avatars wit
     assert.ok(geometry.left>=11&&geometry.right<=geometry.width-11,JSON.stringify(geometry));
     assert.ok(geometry.top>=11&&geometry.bottom<=geometry.height-11,JSON.stringify(geometry));
     assert.equal(geometry.covered,false,'messages/composer must not cover any visible menu option');
-    assert.deepEqual(await evaluate('[...'+menu+'.querySelectorAll("[role=menuitem]")].map(x=>x.textContent.trim())'),['Pin chat','Star chat','Archive chat','Clear Conversation']);
+    assert.deepEqual(await evaluate('[...'+menu+'.querySelectorAll("[role=menuitem]")].map(x=>x.textContent.trim())'),['Pin chat','Archive chat','Clear Conversation']);
     assert.equal(await evaluate(menu+'.querySelector("[role=menuitem]:disabled").textContent.trim()'),'Clear Conversation');
   };
   await openMenu();await checkMenu();
   assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Pin chat');
-  await key('ArrowDown','ArrowDown',40);assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Star chat');
+  await key('ArrowDown','ArrowDown',40);assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Archive chat');
   await key('End','End',35);assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Archive chat');
   await key('Home','Home',36);assert.equal(await evaluate('document.activeElement.textContent.trim()'),'Pin chat');
   await key('Escape','Escape',27);await waitFor('!'+menu);

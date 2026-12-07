@@ -56,7 +56,6 @@ const applyConversationPreferences = (conversation, preferences = readConversati
   return {
     ...conversation,
     isPinned: Boolean(preference.isPinned),
-    isStarred: Boolean(preference.isStarred),
     isArchived: Boolean(preference.isArchived),
   };
 };
@@ -183,7 +182,7 @@ export const useChatStore = create((set, get) => ({
 
   toggleConversationPreference: (conversationId, field) => {
     const normalizedConversationId = String(conversationId || "");
-    if (!normalizedConversationId || !["isPinned", "isStarred", "isArchived"].includes(field)) {
+    if (!normalizedConversationId || !["isPinned", "isArchived"].includes(field)) {
       return;
     }
 
