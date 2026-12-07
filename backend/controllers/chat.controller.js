@@ -1458,11 +1458,22 @@ const getMessages = asyncHandler(async (req, res) => {
     }
   }
 
-  const descendingMessages = await Message.find(query)
-    .populate("senderId", userSelect)
-    .sort({ createdAt: -1 })
-    .limit(limit + 1)
-    .lean();
+  const [descendingMessages, pinnedMessages] = await Promise.all([
+    Message.find(query)
+      .populate("senderId", userSelect)
+      .sort({ createdAt: -1 })
+      .limit(limit + 1)
+      .lean(),
+    before
+      ? Promise.resolve([])
+      : Message.find({
+          ...visibleHistory(conversation, req.user._id),
+          "metadata.isPinned": true,
+        })
+          .populate("senderId", userSelect)
+          .sort({ "metadata.pinnedAt": -1, createdAt: -1 })
+          .lean(),
+  ]);
   const hasMore = descendingMessages.length > limit;
   const messages = descendingMessages.slice(0, limit).reverse();
 
