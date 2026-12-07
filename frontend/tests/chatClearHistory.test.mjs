@@ -20,7 +20,7 @@ const fixture = (api = {}) => {
   const store = context.store;
   store.getState().setCurrentUserId("me");
   store.setState({ conversations: [{ _id: "chat", lastMessage: old.message, lastMessageAt: old.createdAt,
-    unreadCount: 3, isPinned: true, isStarred: true, isArchived: true }], messagesByConversation: { chat: [old] } });
+    unreadCount: 3, isPinned: true, isArchived: true }], messagesByConversation: { chat: [old] } });
   return store;
 };
 
@@ -49,7 +49,6 @@ test("confirmed clear updates history, preview, unread and pagination while reta
   assert.equal(state.conversations[0].lastMessage, "");
   assert.equal(state.conversations[0].unreadCount, 0);
   assert.equal(state.conversations[0].isPinned, true);
-  assert.equal(state.conversations[0].isStarred, true);
   assert.equal(state.conversations[0].isArchived, true);
   assert.equal(state.hasMoreByConversation.chat, false);
   assert.equal(state.nextCursorByConversation.chat, null);

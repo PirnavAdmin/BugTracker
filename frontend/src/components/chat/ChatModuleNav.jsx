@@ -2,7 +2,6 @@ import {
   CalendarDays,
   Bell,
   MessageCircle,
-  Star,
   UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,7 +12,6 @@ const MODULES = [
   { id: "meetings", label: "Meetings", icon: CalendarDays },
   { id: "activity", label: "Activity", icon: Bell },
   { id: "people", label: "People", icon: UsersRound },
-  { id: "starred", label: "Starred", icon: Star },
 ];
 
 const ChatModuleNav = ({ activeModule, onSelect }) => (

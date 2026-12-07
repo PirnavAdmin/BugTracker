@@ -11,7 +11,6 @@ import {
   Pin,
   Plus,
   Search,
-  Star,
   Trash2,
   UsersRound,
   X,
@@ -134,9 +133,6 @@ const ConversationButton = memo(
                 {conversation.isPinned ? (
                   <Pin className="h-3 w-3 shrink-0 text-blue-500" />
                 ) : null}
-                {conversation.isStarred ? (
-                  <Star className="h-3 w-3 shrink-0 text-amber-500 fill-amber-500" />
-                ) : null}
               </div>
               {conversation.unreadCount ? (
                 <span
@@ -182,25 +178,6 @@ const ConversationButton = memo(
             )}
           >
             <Pin className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title={conversation.isStarred ? "Remove star" : "Star chat"}
-            aria-label={conversation.isStarred ? "Remove star" : "Star chat"}
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleConversationPreference(getId(conversation), "isStarred");
-            }}
-            className={cn(
-              "flex h-7 w-7 items-center justify-center rounded-full transition hover:bg-amber-500/10 hover:text-amber-500",
-              conversation.isStarred
-                ? "text-amber-500 fill-amber-500"
-                : isActive
-                ? "text-white/80 hover:text-white"
-                : "text-slate-400"
-            )}
-          >
-            <Star className={cn("h-3.5 w-3.5", conversation.isStarred && "fill-amber-500")} />
           </button>
           <button
             type="button"
@@ -289,13 +266,6 @@ const ChatSidebar = memo(
     );
 
     useEffect(() => {
-      if (activeModule === "starred") {
-        setQuery("");
-        setIsCreatingGroup(false);
-        setGroupName("");
-        setSelectedMembers([]);
-        return undefined;
-      }
       const timer = setTimeout(() => onSearch(query), 260);
       return () => clearTimeout(timer);
     }, [activeModule, onSearch, query]);
@@ -373,7 +343,6 @@ const ChatSidebar = memo(
       return activeConversations;
     }, [activeConversations, activeFilter, unreadConversations]);
 
-    // Favourites (Pinned)
     const pinnedConversations = useMemo(
       () => filteredActiveConversations.filter((conversation) => Boolean(conversation.isPinned)),
       [filteredActiveConversations]
@@ -412,8 +381,7 @@ const ChatSidebar = memo(
             <h1 className="mt-1 text-xl font-extrabold text-slate-950">Chat</h1>
           </div>
           <div className="flex items-center gap-1">
-            {activeModule !== "starred" ? (
-              <Button
+            <Button
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -422,8 +390,7 @@ const ChatSidebar = memo(
                 onClick={() => setIsCreatingGroup((current) => !current)}
               >
                 {isCreatingGroup ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-              </Button>
-            ) : null}
+            </Button>
             <Button
               type="button"
               variant="ghost"
@@ -443,7 +410,6 @@ const ChatSidebar = memo(
               { id: "meetings", label: "Meetings" },
               { id: "activity", label: "Activity" },
               { id: "people", label: "People" },
-              { id: "starred", label: "Starred" },
             ].map((item) => (
               <button
                 key={item.id}
@@ -463,7 +429,7 @@ const ChatSidebar = memo(
         ) : null}
 
         <div className="shrink-0 border-b border-white/60 p-4">
-          {activeModule !== "starred" && isCreatingGroup ? (
+          {isCreatingGroup ? (
             <form className="mb-4 space-y-3" onSubmit={handleCreateGroup}>
               <Input
                 value={groupName}
@@ -502,8 +468,7 @@ const ChatSidebar = memo(
             </form>
           ) : null}
 
-          {activeModule !== "starred" ? (
-            <div className="relative">
+          <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <Input
                 value={query}
@@ -511,8 +476,7 @@ const ChatSidebar = memo(
                 className="bg-white/78 pl-10"
                 placeholder={isCreatingGroup ? "Add teammates" : "Search teammates"}
               />
-            </div>
-          ) : null}
+          </div>
 
           {/* Teams Filter Pills Row */}
           {!isViewingArchived ? (
@@ -583,7 +547,7 @@ const ChatSidebar = memo(
             </div>
           ) : null}
           <AnimatePresence>
-            {activeModule !== "starred" && query.trim().length >= 2 && searchResults.length ? (
+            {query.trim().length >= 2 && searchResults.length ? (
               <motion.div
                 initial={{ opacity: 0, y: -6 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -704,9 +668,9 @@ const ChatSidebar = memo(
                 </button>
               ) : null}
 
-              {/* Teams Favourites Section (Pinned) */}
+              {/* Pinned conversations */}
               {groupedConversations.pinned.length ? (
-                <Section title="Favourites" items={groupedConversations.pinned}>
+                <Section title="Pinned" items={groupedConversations.pinned}>
                   {groupedConversations.pinned.map((conversation) => (
                     <ConversationButton
                       key={getId(conversation)}

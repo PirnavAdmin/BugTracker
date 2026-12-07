@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Star } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import ChatMeetingDialog from "@/components/chat/ChatMeetingDialog";
 import ChatMeetingsPanel from "@/components/chat/ChatMeetingsPanel";
@@ -9,7 +9,6 @@ import ChatPeoplePanel from "@/components/chat/ChatPeoplePanel";
 import ChatSidebar from "@/components/chat/ChatSidebar";
 import ChatWindow from "@/components/chat/ChatWindow";
 import { useCall } from "@/components/chat/CallProvider";
-import EmptyState from "@/components/shared/EmptyState";
 import ToastNotice from "@/components/shared/ToastNotice";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -67,9 +66,7 @@ const ChatPage = () => {
   const onlineUsers = useChatStore((state) => state.onlineUsers);
   const searchResults = useChatStore((state) => state.searchResults);
   const typingByConversation = useChatStore((state) => state.typingByConversation);
-  const toggleConversationPreference = useChatStore(
-    (state) => state.toggleConversationPreference
-  );
+  const toggleConversationPreference = useChatStore((state) => state.toggleConversationPreference);
   const createDirectConversation = useChatStore(
     (state) => state.createDirectConversation
   );
@@ -112,12 +109,6 @@ const ChatPage = () => {
     [activeConversation, conversations, meetingConversationId]
   );
   const filteredConversations = useMemo(() => {
-    if (activeModule === "starred") {
-      return conversations.filter(
-        (conversation) => conversation.isStarred && !conversation.isArchived
-      );
-    }
-
     return conversations;
   }, [activeModule, conversations]);
   const activeMessages = useMemo(
@@ -174,7 +165,7 @@ const ChatPage = () => {
   }, [refreshMeetings]);
 
   useEffect(() => {
-    const availableModules = ["chats", "meetings", "activity", "people", "pinned", "starred", "archives"];
+    const availableModules = ["chats", "meetings", "activity", "people", "pinned", "archives"];
 
     if (availableModules.includes(queryModule) && activeModule !== queryModule) {
       setActiveModule(queryModule);
@@ -330,7 +321,7 @@ const ChatPage = () => {
   }, [activeConversation, editingMeetingId]);
 
   useEffect(() => {
-    if (!["pinned", "starred", "archives"].includes(activeModule)) {
+    if (!["pinned", "archives"].includes(activeModule)) {
       return;
     }
 
@@ -827,24 +818,11 @@ const ChatPage = () => {
           onCreateDirect={createDirectConversation}
           onOpenConversation={handleSelectConversation}
           onStartCall={startCall}
-          onToggleFavourite={toggleConversationPreference}
         />
       );
     }
 
 
-
-    if (activeModule === "starred" && !filteredConversations.length) {
-      return (
-        <div className="flex h-full flex-1 flex-col overflow-hidden bg-white px-6 py-6">
-          <EmptyState
-            title="No starred chats"
-            description="Star chats from the 3-dot menu so they appear here."
-            icon={<Star className="h-6 w-6" />}
-          />
-        </div>
-      );
-    }
 
     return (
       <ChatWindow
@@ -875,7 +853,7 @@ const ChatPage = () => {
   return (
     <div className="flex h-full w-full overflow-hidden bg-slate-100">
       <ChatModuleNav activeModule={activeModule} onSelect={setActiveModule} />
-      {activeModule === "chats" || activeModule === "starred" ? (
+      {activeModule === "chats" ? (
         <ChatSidebar
           activeModule={activeModule}
           activeConversationId={activeConversationId}
@@ -891,7 +869,7 @@ const ChatPage = () => {
           onSelect={handleSelectConversation}
           onSelectModule={(moduleId) => {
             setActiveModule(moduleId);
-            if (!["chats", "starred"].includes(moduleId)) {
+            if (moduleId !== "chats") {
               setIsSidebarOpen(false);
             }
           }}

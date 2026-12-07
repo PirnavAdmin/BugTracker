@@ -11,7 +11,6 @@ import {
   Phone,
   Search,
   Sparkles,
-  Star,
   UsersRound,
   Video,
 } from "lucide-react";
@@ -60,7 +59,6 @@ const ChatPeoplePanel = ({
   onCreateDirect,
   onOpenConversation,
   onStartCall,
-  onToggleFavourite,
 }) => {
   const currentUserId = getId(currentUser);
   const workspaceScope = getWorkspaceScope(currentUser);
@@ -163,9 +161,7 @@ const ChatPeoplePanel = ({
         const callStatus = callPresence[id] || "";
         const isInCall = callStatus === "in-call" || callStatus === "in-group-call";
         const isOnline = onlineUserSet.has(id) || isInCall;
-        const isFavourite = Boolean(
-          directConversation?.isStarred || directConversation?.isPinned
-        );
+        const isPinned = Boolean(directConversation?.isPinned);
 
         return {
           ...person,
@@ -175,11 +171,11 @@ const ChatPeoplePanel = ({
           isOnline,
           isInCall,
           presenceStatus: isInCall ? callStatus : isOnline ? "active" : "offline",
-          isFavourite,
+          isPinned,
         };
       })
       .sort((left, right) => {
-        if (left.isFavourite !== right.isFavourite) return left.isFavourite ? -1 : 1;
+        if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
         if (left.isOnline !== right.isOnline) return left.isOnline ? -1 : 1;
         return String(left.name).localeCompare(String(right.name));
       });
@@ -198,8 +194,8 @@ const ChatPeoplePanel = ({
     [people]
   );
 
-  const favouriteCount = useMemo(
-    () => people.filter((person) => person.isFavourite).length,
+  const pinnedCount = useMemo(
+    () => people.filter((person) => person.isPinned).length,
     [people]
   );
 
@@ -208,9 +204,9 @@ const ChatPeoplePanel = ({
 
     return people.filter((person) => {
       if (selectedFilter === "online" && !person.isOnline) return false;
-      if (selectedFilter === "favourites" && !person.isFavourite) return false;
+      if (selectedFilter === "pinned" && !person.isPinned) return false;
       if (
-        !["all", "online", "favourites"].includes(selectedFilter) &&
+        !["all", "online", "pinned"].includes(selectedFilter) &&
         String(person.role || "").toLowerCase() !== selectedFilter.toLowerCase()
       ) {
         return false;
@@ -268,21 +264,6 @@ const ChatPeoplePanel = ({
         (await onCreateDirect?.(person._id, { activate: false }));
       if (conversation) {
         await onStartCall?.({ conversation, callType });
-      }
-    } finally {
-      setBusyActionKey("");
-    }
-  };
-
-  const handleToggleStar = async (person) => {
-    if (!person || busyActionKey) return;
-    setBusyActionKey(`star:${person._id}`);
-    try {
-      const conversation =
-        person.directConversation ||
-        (await onCreateDirect?.(person._id, { activate: false }));
-      if (conversation) {
-        await onToggleFavourite?.(getId(conversation), "isStarred");
       }
     } finally {
       setBusyActionKey("");
@@ -364,7 +345,7 @@ const ChatPeoplePanel = ({
               {[
                 { id: "all", label: `All (${people.length})` },
                 { id: "online", label: `Online (${onlineCount})` },
-                { id: "favourites", label: `Favourites (${favouriteCount})` },
+                { id: "pinned", label: `Pinned (${pinnedCount})` },
                 ...roleFilters.map((role) => ({ id: role, label: role })),
               ].map((filter) => {
                 const isActive = selectedFilter === filter.id;
@@ -441,31 +422,6 @@ const ChatPeoplePanel = ({
                             <p className="truncate text-sm font-extrabold text-slate-950 dark:text-slate-100">
                               {person.name}
                             </p>
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleToggleStar(person);
-                              }}
-                              title={
-                                person.isFavourite
-                                  ? "Remove from favourites"
-                                  : "Add to favourites"
-                              }
-                              aria-label={
-                                person.isFavourite
-                                  ? `Remove ${person.name} from favourites`
-                                  : `Add ${person.name} to favourites`
-                              }
-                              className="rounded-lg p-1 text-slate-400 transition hover:bg-amber-50 hover:text-amber-500 dark:hover:bg-amber-950/40"
-                            >
-                              <Star
-                                className={cn(
-                                  "h-3.5 w-3.5",
-                                  person.isFavourite && "fill-amber-400 text-amber-500"
-                                )}
-                              />
-                            </button>
                           </div>
 
                           <div className="mt-1 flex flex-wrap items-center gap-1.5">
