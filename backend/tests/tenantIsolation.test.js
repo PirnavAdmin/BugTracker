@@ -1142,10 +1142,12 @@ test("getTeams restricts Manager users to teams they are members of", async () =
 test("buildProjectAccessQuery does not grant non-Admin roles project access from createdBy alone", async () => {
   const originalTeamMemberFind = TeamMember.find;
   const originalProjectMemberFind = ProjectMember.find;
+  const originalProjectFind = Project.find;
   const userId = new mongoose.Types.ObjectId();
 
   TeamMember.find = () => ({ distinct: async () => [] });
   ProjectMember.find = () => ({ distinct: async () => [] });
+  Project.find = () => ({ distinct: async () => [] });
 
   try {
     for (const role of ["Manager", "Developer", "Tester", "Team Lead"]) {
@@ -1157,20 +1159,26 @@ test("buildProjectAccessQuery does not grant non-Admin roles project access from
         tenantId: "TENANT_001",
       });
 
-      assert.equal(
-        query.$or.some((clause) => Object.prototype.hasOwnProperty.call(clause, "createdBy")),
-        false
-      );
-      assert.deepEqual(query.$or, [
-        { manager: userId },
-        { projectManager: userId },
-        { teamLead: userId },
-        { qaLead: userId },
-      ]);
+      if (role === "Tester") {
+        assert.equal(query.$or, undefined);
+        assert.deepEqual(query._id, { $in: [] });
+      } else {
+        assert.equal(
+          query.$or.some((clause) => Object.prototype.hasOwnProperty.call(clause, "createdBy")),
+          false
+        );
+        assert.deepEqual(query.$or, [
+          { manager: userId },
+          { projectManager: userId },
+          { teamLead: userId },
+          { qaLead: userId },
+        ]);
+      }
     }
   } finally {
     TeamMember.find = originalTeamMemberFind;
     ProjectMember.find = originalProjectMemberFind;
+    Project.find = originalProjectFind;
   }
 });
 
