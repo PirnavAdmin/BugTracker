@@ -25,6 +25,7 @@ const {
   uploadChatAttachment,
   uploadChatAttachmentMiddleware,
   toggleMessageReaction,
+  toggleMessagePin,
   editChatMessage,
   deleteChatMessage,
 } = require("../controllers/chat.controller");
@@ -48,6 +49,7 @@ router.get("/messages/:conversationId", protect, getMessages);
 router.get("/messages/:conversationId/attachments/:messageId/:attachmentIndex", protect, downloadChatAttachment);
 router.post("/messages", protect, createMessage);
 router.post("/messages/:messageId/reactions", protect, toggleMessageReaction);
+router.patch("/messages/:messageId/pin", protect, toggleMessagePin);
 router.patch("/messages/:messageId", protect, editChatMessage);
 router.delete("/messages/:messageId", protect, deleteChatMessage);
 router.get("/calls", protect, getCallLogs);

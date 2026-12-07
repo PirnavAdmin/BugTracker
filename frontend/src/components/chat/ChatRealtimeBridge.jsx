@@ -228,6 +228,9 @@ const ChatRealtimeBridge = () => {
     const handleMessageDeleted = (payload) => {
       useChatStore.getState().updateMessageDeleted(payload);
     };
+    const handleMessagePinned = (payload) => {
+      useChatStore.getState().updateMessagePinned(payload);
+    };
     const handleConnect = () => {
       loadConversations({ force: true });
       const currentConversationId = useChatStore.getState().activeConversationId;
@@ -247,6 +250,7 @@ const ChatRealtimeBridge = () => {
     socket.on("message:reaction_updated", handleReactionUpdated);
     socket.on("message:edited", handleMessageEdited);
     socket.on("message:deleted", handleMessageDeleted);
+    socket.on("message:pinned", handleMessagePinned);
     socket.connect();
 
     return () => {
@@ -259,6 +263,7 @@ const ChatRealtimeBridge = () => {
       socket.off("message:reaction_updated", handleReactionUpdated);
       socket.off("message:edited", handleMessageEdited);
       socket.off("message:deleted", handleMessageDeleted);
+      socket.off("message:pinned", handleMessagePinned);
       socket.off("connect", handleConnect);
     };
   }, [

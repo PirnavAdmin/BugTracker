@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileText, ImageIcon, LoaderCircle, MessageCircle, Video, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Download, FileText, ImageIcon, LoaderCircle, MessageCircle, Pin, Video, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ChatHeader from "@/components/chat/ChatHeader";
 import MessageBubble from "@/components/chat/MessageBubble";
@@ -182,10 +182,15 @@ const ChatWindow = memo(
     const [searchQuery, setSearchQuery] = useState("");
     const [searchMatchIndex, setSearchMatchIndex] = useState(0);
     const [activeTab, setActiveTab] = useState("chat");
+    const [showAllPinned, setShowAllPinned] = useState(false);
 
     const toggleReaction = useChatStore((state) => state.toggleReaction);
     const editMessageStore = useChatStore((state) => state.editMessage);
     const deleteMessageStore = useChatStore((state) => state.deleteMessage);
+    const toggleMessagePinStore = useChatStore((state) => state.toggleMessagePin);
+    const pinnedMessagesFromStore = useChatStore(
+      (state) => state.pinnedMessagesByConversation[conversationId]
+    );
     const sendMessageStore = useChatStore((state) => state.sendMessage);
     const createDirectConversation = useChatStore((state) => state.createDirectConversation);
     const conversations = useChatStore((state) => state.conversations);
@@ -203,6 +208,7 @@ const ChatWindow = memo(
       setIsSearchOpen(false);
       setSearchMatchIndex(0);
       setActiveTab("chat");
+      setShowAllPinned(false);
     }, [conversationId]);
 
     // Scroll to bottom on initial load and incoming messages
@@ -300,6 +306,18 @@ const ChatWindow = memo(
         });
       },
       [conversationId, deleteMessageStore]
+    );
+
+    const handleTogglePin = useCallback(
+      (messageId, nextPinned) => {
+        toggleMessagePinStore({
+          conversationId,
+          messageId,
+          isPinned: nextPinned,
+          currentUser,
+        });
+      },
+      [conversationId, currentUser, toggleMessagePinStore]
     );
 
     const handleForwardTo = useCallback(
@@ -448,6 +466,34 @@ const ChatWindow = memo(
       return rows;
     }, [messages]);
 
+    const pinnedMessages = useMemo(() => {
+      const byId = new Map();
+      [...(pinnedMessagesFromStore || []), ...(messages || [])].forEach((item) => {
+        const id = getId(item);
+        if (!id || item?.deleted) return;
+        if (item?.metadata?.isPinned || item?.isPinned) {
+          byId.set(id, item);
+        }
+      });
+
+      return Array.from(byId.values()).sort(
+        (left, right) =>
+          new Date(right?.metadata?.pinnedAt || right?.createdAt || 0).getTime() -
+          new Date(left?.metadata?.pinnedAt || left?.createdAt || 0).getTime()
+      );
+    }, [messages, pinnedMessagesFromStore]);
+
+    const latestPinnedMessage = pinnedMessages[0] || null;
+    const getPinnedMessagePreview = useCallback((pinnedMsg) => {
+      const text = String(pinnedMsg?.message || "").trim();
+      if (text) return text;
+      const firstAttachment = pinnedMsg?.attachments?.[0];
+      if (firstAttachment) {
+        return getAttachmentName(firstAttachment);
+      }
+      return "Pinned message";
+    }, []);
+
     const sharedAttachments = useMemo(
       () => (messages || []).flatMap((message) =>
         message.deleted
@@ -519,6 +565,109 @@ const ChatWindow = memo(
           searchMatchTotal={searchMatchTotal}
         />
 
+        {activeTab === "chat" && latestPinnedMessage ? (
+          <div
+            className="shrink-0 border-b border-blue-100 bg-blue-50/85 px-3 py-2 backdrop-blur sm:px-6 dark:border-blue-900/50 dark:bg-blue-950/35"
+            aria-label="Pinned messages"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => handleJumpToMessage(getId(latestPinnedMessage))}
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left transition hover:opacity-85"
+                title="Jump to pinned message"
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-600/10 text-blue-600 dark:bg-blue-400/15 dark:text-blue-300">
+                  <Pin className="h-3.5 w-3.5 fill-current" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                    <span>
+                      {pinnedMessages.length > 1
+                        ? `Pinned (${pinnedMessages.length})`
+                        : "Pinned message"}
+                    </span>
+                    <span className="text-slate-400 dark:text-slate-500">·</span>
+                    <span className="truncate font-semibold normal-case tracking-normal text-slate-600 dark:text-slate-300">
+                      {latestPinnedMessage?.senderId?.name || "Teammate"}
+                    </span>
+                  </div>
+                  <p className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">
+                    {getPinnedMessagePreview(latestPinnedMessage)}
+                  </p>
+                </div>
+              </button>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {pinnedMessages.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPinned((prev) => !prev)}
+                    aria-expanded={showAllPinned}
+                    aria-label={showAllPinned ? "Collapse pinned messages" : "Show all pinned messages"}
+                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold text-blue-700 transition hover:bg-blue-100/80 dark:text-blue-300 dark:hover:bg-blue-900/50"
+                  >
+                    <span>{showAllPinned ? "Hide" : "All"}</span>
+                    {showAllPinned ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => handleTogglePin(getId(latestPinnedMessage), false)}
+                  title="Unpin message"
+                  aria-label="Unpin message"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-blue-100/80 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-blue-900/50 dark:hover:text-slate-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {showAllPinned && pinnedMessages.length > 1 ? (
+              <div className="dashboard-scrollbar mt-2 max-h-40 space-y-1 overflow-y-auto border-t border-blue-200/70 pt-2 dark:border-blue-800/50">
+                {pinnedMessages.map((pinnedMsg) => {
+                  const pinnedId = getId(pinnedMsg);
+                  return (
+                    <div
+                      key={pinnedId}
+                      className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition hover:bg-blue-100/60 dark:hover:bg-blue-900/35"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleJumpToMessage(pinnedId);
+                          setShowAllPinned(false);
+                        }}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                          {pinnedMsg?.senderId?.name || "Teammate"}
+                        </p>
+                        <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
+                          {getPinnedMessagePreview(pinnedMsg)}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePin(pinnedId, false)}
+                        title="Unpin message"
+                        aria-label={`Unpin message from ${pinnedMsg?.senderId?.name || "Teammate"}`}
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-blue-200/60 hover:text-slate-700 dark:hover:bg-blue-800/60 dark:hover:text-slate-100"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         <div
           ref={scrollRef}
           id="conversation-view-panel"
@@ -573,6 +722,7 @@ const ChatWindow = memo(
                         setForwardingMessage(target);
                       }}
                       onMarkAsUnread={handleMarkAsUnread}
+                      onPin={handleTogglePin}
                       onDelete={handleDeleteMessage}
                       onReact={handleReact}
                       onJumpToMessage={handleJumpToMessage}

@@ -1458,16 +1458,28 @@ const getMessages = asyncHandler(async (req, res) => {
     }
   }
 
-  const descendingMessages = await Message.find(query)
-    .populate("senderId", userSelect)
-    .sort({ createdAt: -1 })
-    .limit(limit + 1)
-    .lean();
+  const [descendingMessages, pinnedMessages] = await Promise.all([
+    Message.find(query)
+      .populate("senderId", userSelect)
+      .sort({ createdAt: -1 })
+      .limit(limit + 1)
+      .lean(),
+    before
+      ? Promise.resolve([])
+      : Message.find({
+          ...visibleHistory(conversation, req.user._id),
+          "metadata.isPinned": true,
+        })
+          .populate("senderId", userSelect)
+          .sort({ "metadata.pinnedAt": -1, createdAt: -1 })
+          .lean(),
+  ]);
   const hasMore = descendingMessages.length > limit;
   const messages = descendingMessages.slice(0, limit).reverse();
 
   res.status(200).json({
     messages,
+    pinnedMessages,
     clearedAt: clearedAtFor(conversation, req.user._id),
     pagination: {
       hasMore,
@@ -2100,6 +2112,9 @@ const deleteChatMessage = asyncHandler(async (req, res) => {
       ? { ...message.metadata }
       : {};
   meta.deletedAt = new Date();
+  meta.isPinned = false;
+  delete meta.pinnedAt;
+  delete meta.pinnedBy;
   message.metadata = meta;
   message.markModified("metadata");
   await message.save();
@@ -2109,6 +2124,106 @@ const deleteChatMessage = asyncHandler(async (req, res) => {
     messageId: String(message._id),
     conversationId: String(message.conversationId),
   });
+});
+
+const toggleMessagePinForUser = async ({ messageId, user, isPinned }) => {
+  if (!user?._id) {
+    throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });
+  }
+
+  if (!isValidObjectId(messageId)) {
+    throw Object.assign(new Error("Invalid message id"), { statusCode: 400 });
+  }
+
+  const message = await Message.findById(messageId);
+  if (!message || message.deleted) {
+    throw Object.assign(new Error("Message not found or deleted"), { statusCode: 404 });
+  }
+
+  const conversation = await Conversation.findOne({
+    _id: message.conversationId,
+    workspaceId: normalizeWorkspaceId(user.workspaceId),
+    participants: user._id,
+  }).select("_id participants historyClearedAt");
+
+  if (!conversation) {
+    throw Object.assign(new Error("Access denied"), { statusCode: 403 });
+  }
+
+  const clearedAt = clearedAtFor(conversation, user._id);
+  if (clearedAt && new Date(message.createdAt) <= new Date(clearedAt)) {
+    throw Object.assign(new Error("Message not found or deleted"), { statusCode: 404 });
+  }
+
+  const currentMetadata =
+    message.metadata && typeof message.metadata === "object" && !Array.isArray(message.metadata)
+      ? { ...message.metadata }
+      : {};
+  const nextPinned = typeof isPinned === "boolean" ? isPinned : !Boolean(currentMetadata.isPinned);
+
+  currentMetadata.isPinned = nextPinned;
+  if (nextPinned) {
+    currentMetadata.pinnedAt = new Date();
+    currentMetadata.pinnedBy = {
+      _id: user._id,
+      name: user.name || "Teammate",
+    };
+  } else {
+    delete currentMetadata.pinnedAt;
+    delete currentMetadata.pinnedBy;
+  }
+
+  message.metadata = currentMetadata;
+  message.markModified("metadata");
+  await message.save();
+
+  const populatedMessage = await Message.findById(message._id)
+    .populate("senderId", userSelect)
+    .lean();
+
+  return {
+    conversation,
+    conversationId: objectIdString(message.conversationId),
+    messageId: objectIdString(message._id),
+    isPinned: nextPinned,
+    message: populatedMessage,
+  };
+};
+
+const toggleMessagePin = asyncHandler(async (req, res) => {
+  ensureChatAccess(req, res);
+  const { messageId } = req.params;
+  const requestedPinned =
+    typeof req.body?.isPinned === "boolean" ? req.body.isPinned : undefined;
+
+  let result;
+  try {
+    result = await toggleMessagePinForUser({
+      messageId,
+      user: req.user,
+      isPinned: requestedPinned,
+    });
+  } catch (error) {
+    res.status(error?.statusCode || 400);
+    throw error;
+  }
+
+  const eventPayload = {
+    conversationId: result.conversationId,
+    messageId: result.messageId,
+    isPinned: result.isPinned,
+    message: result.message,
+  };
+
+  for (const participant of result.conversation.participants || []) {
+    require("../socket").emitToUser(
+      objectIdString(participant),
+      "message:pinned",
+      eventPayload
+    );
+  }
+
+  res.status(200).json(eventPayload);
 });
 
 const uploadChatAttachment = asyncHandler(async (req, res) => {
@@ -2804,6 +2919,8 @@ module.exports = {
   uploadChatAttachment,
   uploadChatAttachmentMiddleware,
   toggleMessageReaction,
+  toggleMessagePin,
+  toggleMessagePinForUser,
   editChatMessage,
   deleteChatMessage,
 };

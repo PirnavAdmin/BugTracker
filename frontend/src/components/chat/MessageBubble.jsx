@@ -538,7 +538,7 @@ const MessageBubble = memo(
     const [showMoreReactions, setShowMoreReactions] = useState(false);
     const [showMoreActions, setShowMoreActions] = useState(false);
     const [showReadReceipts, setShowReadReceipts] = useState(false);
-    const [isPinned, setIsPinned] = useState(Boolean(message?.metadata?.isPinned || message?.isPinned));
+    const isPinned = Boolean(message?.metadata?.isPinned || message?.isPinned);
     const [pickerCoords, setPickerCoords] = useState(null);
     const [quickReactions, setQuickReactions] = useState(() => getStoredCustomReactions());
     const [skinTone, setSkinTone] = useState(() => getStoredSkinTone());
@@ -585,9 +585,7 @@ const MessageBubble = memo(
     }, [showMoreActions, showMoreReactions, showReadReceipts]);
 
     const handleTogglePin = () => {
-      const nextPinned = !isPinned;
-      setIsPinned(nextPinned);
-      onPin?.(messageId, nextPinned);
+      onPin?.(messageId, !isPinned);
       setShowMoreActions(false);
     };
 
