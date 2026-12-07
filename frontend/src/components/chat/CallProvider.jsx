@@ -2477,8 +2477,8 @@ export const CallProvider = ({ children }) => {
       {isGroupCall ? (
         <Button
           type="button"
-          variant="secondary"
-          className="rounded-full border-white/10 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+          variant="destructive"
+          className="rounded-full"
           onClick={leaveCall}
         >
           Leave
@@ -2892,15 +2892,6 @@ export const CallProvider = ({ children }) => {
                         </span>
                       ) : null}
                     </div>
-                    <Button
-                      type="button"
-                      variant="destructive"
-                      className="mt-8 rounded-full px-6"
-                      onClick={isGroupCall ? leaveCall : endCall}
-                    >
-                      <PhoneOff className="h-4 w-4" />
-                      {isGroupCall ? "Leave Meeting" : "Cancel Call"}
-                    </Button>
                   </div>
                 )}
 
