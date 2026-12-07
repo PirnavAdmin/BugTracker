@@ -1401,6 +1401,8 @@ const AdminBugsPage = () => {
       page: safePage,
       total,
       totalPages,
+      from: total ? fromIndex + 1 : 0,
+      to: Math.min(fromIndex + triagePageSize, total),
       items: triageBugs.slice(fromIndex, fromIndex + triagePageSize),
     };
   }, [triageBugs, triagePage]);
@@ -2521,30 +2523,41 @@ const AdminBugsPage = () => {
                 </div>
               ))}
             </div>
-            <div className="flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/90">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {activeCard.label} page {pagination.page} of {pagination.totalPages}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  className="h-8 rounded-lg px-3 text-xs"
-                  type="button"
-                  variant="outline"
-                  disabled={pagination.page <= 1}
-                  onClick={() => setPage((current) => Math.max(1, current - 1))}
-                >
-                  Previous
-                </Button>
-                <Button
-                  className="h-8 rounded-lg px-3 text-xs"
-                  type="button"
-                  variant="outline"
-                  disabled={pagination.page >= pagination.totalPages}
-                  onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
-                >
-                  Next
-                </Button>
-              </div>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300">
+              <span>Rows per page</span>
+              <select
+                aria-label="Bugs per page"
+                className="field-select w-24"
+                value={pageSize}
+                onChange={(event) => {
+                  setPageSize(normalizePageSize(event.target.value));
+                  setPage(1);
+                }}
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
+              <span>{pagination.from}-{pagination.to} of {pagination.total}</span>
+              <Button
+                className="h-8 rounded-lg px-3 text-xs"
+                type="button"
+                variant="outline"
+                disabled={pagination.page <= 1}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                Previous
+              </Button>
+              <span>Page {pagination.page} of {pagination.totalPages}</span>
+              <Button
+                className="h-8 rounded-lg px-3 text-xs"
+                type="button"
+                variant="outline"
+                disabled={pagination.page >= pagination.totalPages}
+                onClick={() => setPage((current) => Math.min(pagination.totalPages, current + 1))}
+              >
+                Next
+              </Button>
             </div>
             <div className="hidden">
               <table className="w-full table-fixed border-separate border-spacing-0 text-left">
@@ -2815,30 +2828,27 @@ const AdminBugsPage = () => {
                 );
               })}
             </div>
-            <div className="flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/90">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Triage page {triagePagination.page} of {triagePagination.totalPages}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  className="h-8 rounded-lg px-3 text-xs"
-                  type="button"
-                  variant="outline"
-                  disabled={triagePagination.page <= 1}
-                  onClick={() => setTriagePage((current) => Math.max(1, current - 1))}
-                >
-                  Previous
-                </Button>
-                <Button
-                  className="h-8 rounded-lg px-3 text-xs"
-                  type="button"
-                  variant="outline"
-                  disabled={triagePagination.page >= triagePagination.totalPages}
-                  onClick={() => setTriagePage((current) => Math.min(triagePagination.totalPages, current + 1))}
-                >
-                  Next
-                </Button>
-              </div>
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300">
+              <span>{triagePagination.from}-{triagePagination.to} of {triagePagination.total}</span>
+              <Button
+                className="h-8 rounded-lg px-3 text-xs"
+                type="button"
+                variant="outline"
+                disabled={triagePagination.page <= 1}
+                onClick={() => setTriagePage((current) => Math.max(1, current - 1))}
+              >
+                Previous
+              </Button>
+              <span>Page {triagePagination.page} of {triagePagination.totalPages}</span>
+              <Button
+                className="h-8 rounded-lg px-3 text-xs"
+                type="button"
+                variant="outline"
+                disabled={triagePagination.page >= triagePagination.totalPages}
+                onClick={() => setTriagePage((current) => Math.min(triagePagination.totalPages, current + 1))}
+              >
+                Next
+              </Button>
             </div>
             </>
           ) : (
