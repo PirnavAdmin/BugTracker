@@ -12,6 +12,7 @@ import {
   searchChatUsers,
   sendChatMessage,
   deleteChatMessage,
+  toggleChatMessagePin,
   toggleChatMessageReaction,
   updateChatMessage,
 } from "@/lib/api";
@@ -102,6 +103,29 @@ const mergeMessage = (messages = [], incomingMessage, tempId) => {
   );
 };
 
+const isPinnedMessage = (message) =>
+  Boolean(message && !message.deleted && (message?.metadata?.isPinned || message?.isPinned));
+
+const sortPinnedMessages = (messages = []) =>
+  [...messages].sort(
+    (left, right) =>
+      new Date(right?.metadata?.pinnedAt || right?.createdAt || 0).getTime() -
+      new Date(left?.metadata?.pinnedAt || left?.createdAt || 0).getTime()
+  );
+
+const syncPinnedMessagesList = (existing = [], targetMessage, isPinned, messageId) => {
+  const normalizedId = String(messageId || getId(targetMessage) || "");
+  const remaining = (existing || []).filter(
+    (item) => getId(item) !== normalizedId && isPinnedMessage(item)
+  );
+
+  if (!isPinned || !targetMessage || targetMessage.deleted) {
+    return sortPinnedMessages(remaining);
+  }
+
+  return sortPinnedMessages([targetMessage, ...remaining]);
+};
+
 export const useChatStore = create((set, get) => ({
   activeConversationId: null,
   currentUserId: "",
@@ -110,6 +134,7 @@ export const useChatStore = create((set, get) => ({
   clearingByConversation: {},
   hasLoadedConversations: false,
   messagesByConversation: {},
+  pinnedMessagesByConversation: {},
   nextCursorByConversation: {},
   hasMoreByConversation: {},
   onlineUsers: [],
@@ -130,7 +155,7 @@ export const useChatStore = create((set, get) => ({
   setCurrentUserId: (userId) => {
     const nextId = String(userId || "");
     if (nextId !== get().currentUserId) {
-      set({ conversations: [], messagesByConversation: {}, clearedAtByConversation: {},
+      set({ conversations: [], messagesByConversation: {}, pinnedMessagesByConversation: {}, clearedAtByConversation: {},
         nextCursorByConversation: {}, hasMoreByConversation: {}, activeConversationId: null,
         isLoadingConversations: false, isLoadingMessages: false, clearingByConversation: {},
         conversationReloadRequested: false,
@@ -148,6 +173,8 @@ export const useChatStore = create((set, get) => ({
       const boundary = latestClear(clearedAt, state.clearedAtByConversation[conversationId]);
       const retained = (state.messagesByConversation[conversationId] || [])
         .filter((message) => isVisibleMessage(message, boundary));
+      const retainedPinned = (state.pinnedMessagesByConversation[conversationId] || [])
+        .filter((message) => isVisibleMessage(message, boundary) && isPinnedMessage(message));
       const unreadCount = state.activeConversationId === conversationId ? 0 : retained.filter((message) =>
         !message.pending && getId(message.senderId) !== state.currentUserId &&
         !(message.seenBy || []).some((receipt) => getId(receipt.userId) === state.currentUserId)).length;
@@ -155,6 +182,8 @@ export const useChatStore = create((set, get) => ({
         clearedAtByConversation: { ...state.clearedAtByConversation, [conversationId]: boundary },
         messagesByConversation: { ...state.messagesByConversation,
           [conversationId]: retained },
+        pinnedMessagesByConversation: { ...state.pinnedMessagesByConversation,
+          [conversationId]: retainedPinned },
         nextCursorByConversation: { ...state.nextCursorByConversation, [conversationId]: null },
         hasMoreByConversation: { ...state.hasMoreByConversation, [conversationId]: false },
         conversations: state.conversations.map((conversation) => getId(conversation) === conversationId
@@ -303,26 +332,50 @@ export const useChatStore = create((set, get) => ({
       if (data?.clearedAt) get().applyConversationCleared({ conversationId, clearedAt: data.clearedAt });
       const incomingMessages = Array.isArray(data?.messages) ? data.messages : [];
 
-      set((state) => ({
-        messagesByConversation: {
-          ...state.messagesByConversation,
-          [conversationId]: (older
-            ? [...incomingMessages, ...(state.messagesByConversation[conversationId] || [])]
-            : [...incomingMessages, ...(state.messagesByConversation[conversationId] || []).filter((message) => message.pending || new Date(message.createdAt) > new Date(incomingMessages.at(-1)?.createdAt || 0))])
-              .filter((message) => isVisibleMessage(message, state.clearedAtByConversation[conversationId])),
-        },
-        nextCursorByConversation: {
-          ...state.nextCursorByConversation,
-          [conversationId]: latestClear(requestBoundary, data?.clearedAt) === (state.clearedAtByConversation[conversationId] || null)
-            ? data?.pagination?.nextCursor || null : null,
-        },
-        hasMoreByConversation: {
-          ...state.hasMoreByConversation,
-          [conversationId]: latestClear(requestBoundary, data?.clearedAt) === (state.clearedAtByConversation[conversationId] || null)
-            && Boolean(data?.pagination?.hasMore),
-        },
-        isLoadingMessages: false,
-      }));
+      const incomingPinned = !older && Array.isArray(data?.pinnedMessages)
+        ? data.pinnedMessages
+        : null;
+
+      set((state) => {
+        const effectiveBoundary = state.clearedAtByConversation[conversationId];
+        const nextMessages = (older
+          ? [...incomingMessages, ...(state.messagesByConversation[conversationId] || [])]
+          : [...incomingMessages, ...(state.messagesByConversation[conversationId] || []).filter((message) => message.pending || new Date(message.createdAt) > new Date(incomingMessages.at(-1)?.createdAt || 0))])
+            .filter((message) => isVisibleMessage(message, effectiveBoundary));
+        const nextPinned = incomingPinned
+          ? sortPinnedMessages(
+              incomingPinned.filter(
+                (message) => isVisibleMessage(message, effectiveBoundary) && isPinnedMessage(message)
+              )
+            )
+          : state.pinnedMessagesByConversation[conversationId];
+
+        return {
+          messagesByConversation: {
+            ...state.messagesByConversation,
+            [conversationId]: nextMessages,
+          },
+          ...(nextPinned !== undefined
+            ? {
+                pinnedMessagesByConversation: {
+                  ...state.pinnedMessagesByConversation,
+                  [conversationId]: nextPinned,
+                },
+              }
+            : {}),
+          nextCursorByConversation: {
+            ...state.nextCursorByConversation,
+            [conversationId]: latestClear(requestBoundary, data?.clearedAt) === (state.clearedAtByConversation[conversationId] || null)
+              ? data?.pagination?.nextCursor || null : null,
+          },
+          hasMoreByConversation: {
+            ...state.hasMoreByConversation,
+            [conversationId]: latestClear(requestBoundary, data?.clearedAt) === (state.clearedAtByConversation[conversationId] || null)
+              && Boolean(data?.pagination?.hasMore),
+          },
+          isLoadingMessages: false,
+        };
+      });
     } catch (error) {
       set({
         error:
@@ -685,25 +738,31 @@ export const useChatStore = create((set, get) => ({
     if (!conversationId || !messageId) return;
     set((state) => {
       const messages = state.messagesByConversation[conversationId] || [];
-      const updatedMessages = messages.map((m) => {
-        if (getId(m) === String(messageId)) {
-          return {
-            ...m,
-            ...(updatedMessage || {}),
-            message: updatedMessage?.message ?? m.message,
-            edited: true,
-            metadata: updatedMessage?.metadata || {
-              ...(m.metadata || {}),
-              editedAt: new Date().toISOString(),
-            },
-          };
-        }
-        return m;
+      const applyEdit = (m) => ({
+        ...m,
+        ...(updatedMessage || {}),
+        message: updatedMessage?.message ?? m.message,
+        edited: true,
+        metadata: updatedMessage?.metadata || {
+          ...(m.metadata || {}),
+          editedAt: new Date().toISOString(),
+        },
       });
+      const updatedMessages = messages.map((m) =>
+        getId(m) === String(messageId) ? applyEdit(m) : m
+      );
+      const pinned = state.pinnedMessagesByConversation[conversationId] || [];
+      const updatedPinned = pinned.map((m) =>
+        getId(m) === String(messageId) ? applyEdit(m) : m
+      );
       return {
         messagesByConversation: {
           ...state.messagesByConversation,
           [conversationId]: updatedMessages,
+        },
+        pinnedMessagesByConversation: {
+          ...state.pinnedMessagesByConversation,
+          [conversationId]: updatedPinned,
         },
       };
     });
@@ -715,22 +774,201 @@ export const useChatStore = create((set, get) => ({
       const messages = state.messagesByConversation[conversationId] || [];
       const updatedMessages = messages.map((m) => {
         if (getId(m) === String(messageId)) {
+          const nextMeta =
+            m.metadata && typeof m.metadata === "object" && !Array.isArray(m.metadata)
+              ? { ...m.metadata, isPinned: false }
+              : { isPinned: false };
+          delete nextMeta.pinnedAt;
+          delete nextMeta.pinnedBy;
           return {
             ...m,
             deleted: true,
             message: "",
             attachments: [],
+            isPinned: false,
+            metadata: nextMeta,
           };
         }
         return m;
       });
+      const pinned = (state.pinnedMessagesByConversation[conversationId] || []).filter(
+        (m) => getId(m) !== String(messageId)
+      );
       return {
         messagesByConversation: {
           ...state.messagesByConversation,
           [conversationId]: updatedMessages,
         },
+        pinnedMessagesByConversation: {
+          ...state.pinnedMessagesByConversation,
+          [conversationId]: pinned,
+        },
       };
     });
+  },
+
+  updateMessagePinned: ({ conversationId, messageId, isPinned, message: updatedMessage }) => {
+    if (!conversationId || !messageId) return;
+    set((state) => {
+      const normalizedId = String(messageId);
+      const messages = state.messagesByConversation[conversationId] || [];
+      const existingInMessages = messages.find((m) => getId(m) === normalizedId);
+      const existingInPinned = (state.pinnedMessagesByConversation[conversationId] || []).find(
+        (m) => getId(m) === normalizedId
+      );
+      const baseMessage = existingInMessages || existingInPinned || updatedMessage;
+      const nextPinned =
+        typeof isPinned === "boolean"
+          ? isPinned
+          : Boolean(updatedMessage?.metadata?.isPinned || updatedMessage?.isPinned);
+
+      const applyPin = (m) => {
+        if (updatedMessage) {
+          return { ...m, ...updatedMessage };
+        }
+        const meta =
+          m.metadata && typeof m.metadata === "object" && !Array.isArray(m.metadata)
+            ? { ...m.metadata }
+            : {};
+        meta.isPinned = nextPinned;
+        if (nextPinned) {
+          meta.pinnedAt = meta.pinnedAt || new Date().toISOString();
+        } else {
+          delete meta.pinnedAt;
+          delete meta.pinnedBy;
+        }
+        return {
+          ...m,
+          isPinned: nextPinned,
+          metadata: meta,
+        };
+      };
+
+      const nextTargetMessage = baseMessage ? applyPin(baseMessage) : null;
+      const updatedMessages = messages.map((m) =>
+        getId(m) === normalizedId ? applyPin(m) : m
+      );
+      const updatedPinned = syncPinnedMessagesList(
+        state.pinnedMessagesByConversation[conversationId],
+        nextTargetMessage,
+        nextPinned,
+        normalizedId
+      );
+
+      return {
+        messagesByConversation: {
+          ...state.messagesByConversation,
+          [conversationId]: updatedMessages,
+        },
+        pinnedMessagesByConversation: {
+          ...state.pinnedMessagesByConversation,
+          [conversationId]: updatedPinned,
+        },
+      };
+    });
+  },
+
+  toggleMessagePin: async ({ conversationId, messageId, isPinned, currentUser }) => {
+    if (!conversationId || !messageId) return false;
+
+    const state = get();
+    const currentMessages = state.messagesByConversation[conversationId] || [];
+    const currentPinned = state.pinnedMessagesByConversation[conversationId] || [];
+    const targetMessage =
+      currentMessages.find((m) => getId(m) === String(messageId)) ||
+      currentPinned.find((m) => getId(m) === String(messageId));
+    const currentPinnedFlag = Boolean(
+      targetMessage?.metadata?.isPinned || targetMessage?.isPinned
+    );
+    const nextPinned = typeof isPinned === "boolean" ? isPinned : !currentPinnedFlag;
+
+    const rollback = () => {
+      set((latest) => ({
+        messagesByConversation: {
+          ...latest.messagesByConversation,
+          [conversationId]: currentMessages,
+        },
+        pinnedMessagesByConversation: {
+          ...latest.pinnedMessagesByConversation,
+          [conversationId]: currentPinned,
+        },
+      }));
+    };
+
+    if (targetMessage) {
+      const meta =
+        targetMessage.metadata &&
+        typeof targetMessage.metadata === "object" &&
+        !Array.isArray(targetMessage.metadata)
+          ? { ...targetMessage.metadata }
+          : {};
+      meta.isPinned = nextPinned;
+      if (nextPinned) {
+        meta.pinnedAt = new Date().toISOString();
+        meta.pinnedBy = {
+          _id: getId(currentUser),
+          name: currentUser?.name || "Teammate",
+        };
+      } else {
+        delete meta.pinnedAt;
+        delete meta.pinnedBy;
+      }
+      get().updateMessagePinned({
+        conversationId,
+        messageId,
+        isPinned: nextPinned,
+        message: { ...targetMessage, isPinned: nextPinned, metadata: meta },
+      });
+    }
+
+    const socket = getChatSocket();
+    if (socket?.connected) {
+      return new Promise((resolve) => {
+        socket.emit(
+          "message:pin",
+          { conversationId, messageId, isPinned: nextPinned },
+          (ack) => {
+            if (ack?.ok) {
+              get().updateMessagePinned({
+                conversationId: ack.conversationId || conversationId,
+                messageId: ack.messageId || messageId,
+                isPinned: ack.isPinned,
+                message: ack.message,
+              });
+              resolve(true);
+              return;
+            }
+            if (ack && !ack.ok) {
+              rollback();
+              set({ error: ack.error || "Unable to update pinned message" });
+              resolve(false);
+            }
+          }
+        );
+      });
+    }
+
+    try {
+      const result = await toggleChatMessagePin(messageId, nextPinned);
+      if (result) {
+        get().updateMessagePinned({
+          conversationId: result.conversationId || conversationId,
+          messageId: result.messageId || messageId,
+          isPinned: typeof result.isPinned === "boolean" ? result.isPinned : nextPinned,
+          message: result.message,
+        });
+      }
+      return true;
+    } catch (err) {
+      rollback();
+      set({
+        error:
+          err?.response?.data?.message ||
+          err?.message ||
+          "Unable to update pinned message",
+      });
+      return false;
+    }
   },
 
   toggleReaction: async ({ conversationId, messageId, emoji, currentUser }) => {

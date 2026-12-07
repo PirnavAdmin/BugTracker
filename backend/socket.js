@@ -12,6 +12,7 @@ const {
   createSystemMessageDocument,
   loadConversationForUser,
   markConversationSeen,
+  toggleMessagePinForUser,
 } = require("./controllers/chat.controller");
 const { setPresence } = require("./services/presenceService");
 const { notifyGroupMeetingStarted } = require("./services/notificationService");
@@ -598,6 +599,29 @@ const setupChatSocket = (server) => {
       }
     });
 
+    socket.on("message:pin", async (payload = {}, callback) => {
+      try {
+        const result = await toggleMessagePinForUser({
+          messageId: payload.messageId,
+          user: socket.user,
+          isPinned:
+            typeof payload.isPinned === "boolean" ? payload.isPinned : undefined,
+        });
+
+        const eventPayload = {
+          conversationId: result.conversationId,
+          messageId: result.messageId,
+          isPinned: result.isPinned,
+          message: result.message,
+        };
+
+        io.to(roomName(result.conversationId)).emit("message:pinned", eventPayload);
+        callback?.({ ok: true, ...eventPayload });
+      } catch (error) {
+        callback?.({ ok: false, error: error?.message || "Unable to update pinned message" });
+      }
+    });
+
     socket.on("message:delete", async (payload = {}, callback) => {
       try {
         const { conversationId, messageId } = payload;
@@ -621,6 +645,9 @@ const setupChatSocket = (server) => {
             ? { ...message.metadata }
             : {};
         meta.deletedAt = new Date();
+        meta.isPinned = false;
+        delete meta.pinnedAt;
+        delete meta.pinnedBy;
         message.metadata = meta;
         message.markModified("metadata");
         await message.save();

@@ -1355,6 +1355,13 @@ export const toggleChatMessageReaction = async (messageId, emoji) => {
   return response.data;
 };
 
+export const toggleChatMessagePin = async (messageId, isPinned) => {
+  const response = await api.patch(`/chat/messages/${messageId}/pin`, {
+    ...(typeof isPinned === "boolean" ? { isPinned } : {}),
+  });
+  return response.data;
+};
+
 export const updateChatMessage = async (messageId, message) => {
   const response = await api.patch(`/chat/messages/${messageId}`, { message });
   return response.data?.message || response.data;
