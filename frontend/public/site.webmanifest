@@ -9,12 +9,12 @@
   "theme_color": "#111113",
   "icons": [
     {
-      "src": "/icons/favicon-16x16.png?v=20260727-4",
+      "src": "/icons/favicon-16x16.png?v=20261204-1",
       "sizes": "16x16",
       "type": "image/png"
     },
     {
-      "src": "/icons/favicon-32x32.png?v=20260727-4",
+      "src": "/icons/favicon-32x32.png?v=20261204-1",
       "sizes": "32x32",
       "type": "image/png"
     },
