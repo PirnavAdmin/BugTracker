@@ -76,6 +76,7 @@ import {
   resolveProjectId,
   resolveUserId,
 } from "@/lib/project-teams";
+import { ROLE_TESTER } from "@/lib/roles";
 import EmptyState from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/button";
 import {
@@ -994,7 +995,7 @@ const DeveloperBugHealth = ({ issues = [] }) => {
   );
 };
 
-const ProjectPanel = ({ projects, issues, onOpenProject }) => {
+const ProjectPanel = ({ projects, issues, onOpenProject, emptyMessage = "No assigned projects yet." }) => {
   const projectCards = useMemo(
     () =>
       projects
@@ -1097,7 +1098,7 @@ const ProjectPanel = ({ projects, issues, onOpenProject }) => {
           ))
         ) : (
           <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
-            No assigned projects yet.
+            {emptyMessage}
           </p>
         )}
       </CardContent>
@@ -1868,6 +1869,7 @@ const DeveloperDashboardPage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const isTester = user?.role === ROLE_TESTER;
   const currentHour = new Date().getHours();
   const greeting = currentHour < 12
     ? "Good morning"
@@ -2280,8 +2282,10 @@ const DeveloperDashboardPage = () => {
   if (!isProjectsLoading && !projects.length) {
     return (
       <EmptyState
-        title="No assigned projects yet"
-        description="Once an admin adds you to a project, your delivery dashboard will appear here."
+        title={isTester ? "No projects assigned to you." : "No assigned projects yet"}
+        description={isTester
+          ? "Once a project is assigned to you, its Git activity and QA details will appear here."
+          : "Once an admin adds you to a project, your delivery dashboard will appear here."}
       />
     );
   }
@@ -2573,6 +2577,7 @@ const DeveloperDashboardPage = () => {
               projects={developerProjects}
               issues={workflowIssues}
               onOpenProject={handleOpenProject}
+              emptyMessage={isTester ? "No projects assigned to you." : undefined}
             />
 
             <Card className="h-full min-w-0 border-white/70 bg-white/88 shadow-[0_18px_48px_-36px_rgba(15,23,42,0.36)] backdrop-blur-xl">

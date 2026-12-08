@@ -380,6 +380,22 @@ export const fetchProjects = async () => {
   return [];
 };
 
+export const fetchBugReportingProjects = async () => {
+  const response = await api.get("/projects", { params: { scope: "bug-reporting" } });
+  const data = response.data;
+
+  if (Array.isArray(data)) {
+    return data;
+  }
+
+  if (Array.isArray(data?.projects)) {
+    return data.projects;
+  }
+
+  console.warn("[api] Unexpected bug-reporting projects response shape:", data);
+  return [];
+};
+
 export const fetchProjectTeams = async (projectId) => {
   if (!projectId) {
     return [];

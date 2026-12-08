@@ -3,7 +3,7 @@ const Project = require("../models/Project");
 const ProjectMember = require("../models/ProjectMember");
 const Team = require("../models/Team");
 const TeamMember = require("../models/TeamMember");
-const { ROLE_ADMIN } = require("./roles");
+const { ROLE_ADMIN, ROLE_TESTER } = require("./roles");
 const { attachMembersToTeams, sanitizeUser } = require("./teamRelations");
 const { normalizeTenantId, withTenantFilter } = require("./tenant");
 const { normalizeWorkspaceId } = require("./workspace");
@@ -396,12 +396,52 @@ const getProjectIdsForUserThroughTenantTeams = async (user) =>
     user
   );
 
+const getProjectIdsForTester = async (user) => {
+  const userId = user?.id || user?._id;
+  const workspaceId = normalizeWorkspaceId(user?.workspaceId);
+
+  if (!userId || !workspaceId) {
+    return [];
+  }
+
+  const directlyAssignedProjectIds = await ProjectMember.find({ userId }).distinct("projectId");
+
+  if (!directlyAssignedProjectIds.length) {
+    return [];
+  }
+
+  return Project.find(
+    withTenantFilter(
+      {
+        _id: { $in: directlyAssignedProjectIds },
+        workspaceId,
+      },
+      user
+    )
+  ).distinct("_id");
+};
+
+// Some module views (for example bug reporting) need the complete project
+// catalog while still remaining limited to the authenticated workspace/tenant.
+// Keep this separate from role-based project access so stricter views such as
+// QA Git Activity continue to receive only assigned projects for testers.
+const buildWorkspaceProjectQuery = (user) =>
+  withTenantFilter({ workspaceId: normalizeWorkspaceId(user?.workspaceId) }, user);
+
 const buildProjectAccessQuery = async (user) => {
   const workspaceId = normalizeWorkspaceId(user.workspaceId);
   const tenantScopedWorkspace = withTenantFilter({ workspaceId }, user);
 
   if (user.role === ROLE_ADMIN) {
     return tenantScopedWorkspace;
+  }
+
+  if (user.role === ROLE_TESTER) {
+    const assignedProjectIds = await getProjectIdsForTester(user);
+    return {
+      ...tenantScopedWorkspace,
+      _id: { $in: assignedProjectIds },
+    };
   }
 
   const userId = user.id || user._id;
@@ -455,6 +495,8 @@ const loadSerializedProjectById = async (ProjectModel, target, populateProject) 
 module.exports = {
   serializeProjectsWithRelations,
   buildProjectAccessQuery,
+  buildWorkspaceProjectQuery,
+  getProjectIdsForTester,
   getProjectIdsForUserThroughTenantTeams,
   getProjectIdsForUserThroughTeams,
   loadSerializedProjectById,
