@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Eye, EyeOff, KeyRound, LoaderCircle } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  LoaderCircle,
+  LockKeyhole,
+} from "lucide-react";
 import ToastNotice from "@/components/shared/ToastNotice";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +23,7 @@ import {
   getPasswordValidationError,
 } from "@/lib/passwordValidation";
 import { cn } from "@/lib/utils";
+import "./ChangePasswordSettings.css";
 
 const initialFormState = {
   currentPassword: "",
@@ -55,7 +62,8 @@ const PasswordField = ({
   value,
 }) => (
   <div className="space-y-2">
-    <label htmlFor={name} className="text-sm font-medium text-slate-700">
+    <label htmlFor={name} className="cc-password-field-label">
+      <LockKeyhole aria-hidden="true" />
       {label}
     </label>
     <div className="relative">
@@ -64,7 +72,7 @@ const PasswordField = ({
         aria-describedby={message ? `${name}-message` : undefined}
         aria-invalid={Boolean(error)}
         className={cn(
-          "h-12 rounded-2xl border-slate-200 bg-white px-4 pr-12 shadow-none transition-all duration-200 focus-visible:border-blue-500 focus-visible:ring-4 focus-visible:ring-blue-500/10",
+          "cc-password-input h-11 rounded-xl border-slate-200 bg-white/90 px-4 pr-12 text-sm shadow-sm transition-all duration-200 focus-visible:border-blue-500 focus-visible:ring-4 focus-visible:ring-blue-500/10",
           error &&
             "border-rose-300 bg-rose-50/70 focus-visible:border-rose-400 focus-visible:ring-rose-500/25"
         )}
@@ -79,7 +87,7 @@ const PasswordField = ({
       />
       <button
         aria-label={`${passwordVisible ? "Hide" : "Show"} ${label.toLowerCase()}`}
-        className="absolute right-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-50"
+        className="cc-password-visibility absolute right-2.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 disabled:cursor-not-allowed disabled:opacity-50"
         disabled={disabled}
         type="button"
         onClick={onToggleVisibility}
@@ -100,6 +108,115 @@ const PasswordField = ({
       </p>
     ) : null}
   </div>
+);
+
+const PasswordSecurityIllustration = () => (
+  <svg
+    aria-hidden="true"
+    className="cc-password-illustration"
+    fill="none"
+    viewBox="0 0 360 310"
+  >
+    <defs>
+      <linearGradient id="cc-shield-gradient" x1="86" x2="263" y1="53" y2="242">
+        <stop stopColor="#38BDF8" />
+        <stop offset=".48" stopColor="#4F7BFF" />
+        <stop offset="1" stopColor="#8B3DFA" />
+      </linearGradient>
+      <linearGradient id="cc-lock-gradient" x1="153" x2="205" y1="118" y2="205">
+        <stop stopColor="#fff" />
+        <stop offset="1" stopColor="#DCEBFF" />
+      </linearGradient>
+      <linearGradient id="cc-platform-gradient" x1="95" x2="266" y1="246" y2="286">
+        <stop stopColor="#60A5FA" />
+        <stop offset="1" stopColor="#A78BFA" />
+      </linearGradient>
+      <filter id="cc-shield-shadow" width="1.5" height="1.5" x="-.25" y="-.2">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="9" />
+        <feOffset dy="9" />
+        <feComponentTransfer>
+          <feFuncA slope=".22" type="linear" />
+        </feComponentTransfer>
+        <feMerge>
+          <feMergeNode />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+    <ellipse cx="181" cy="266" fill="#6C77F4" opacity=".12" rx="119" ry="25" />
+    <ellipse
+      cx="181"
+      cy="258"
+      fill="url(#cc-platform-gradient)"
+      opacity=".52"
+      rx="102"
+      ry="21"
+    />
+    <ellipse cx="181" cy="252" fill="#fff" opacity=".88" rx="81" ry="13" />
+    <path
+      d="M92 159c-25-38 2-82 47-90m118 27c41 16 53 53 28 87"
+      stroke="#83A6FF"
+      strokeLinecap="round"
+      strokeWidth="4"
+      opacity=".62"
+    />
+    <path
+      d="M110 149c-20-30 3-65 36-72m96 18c31 13 40 41 22 65"
+      stroke="#C1B5FF"
+      strokeLinecap="round"
+      strokeWidth="2"
+      opacity=".85"
+    />
+    <path
+      d="m180 47 81 31v59c0 52-32 89-81 111-49-22-81-59-81-111V78l81-31Z"
+      fill="url(#cc-shield-gradient)"
+      filter="url(#cc-shield-shadow)"
+    />
+    <path
+      d="m180 61 67 25v51c0 43-25 75-67 95-42-20-67-52-67-95V86l67-25Z"
+      stroke="#fff"
+      strokeOpacity=".42"
+      strokeWidth="3"
+    />
+    <path
+      d="M157 135v-13a23 23 0 0 1 46 0v13"
+      stroke="url(#cc-lock-gradient)"
+      strokeLinecap="round"
+      strokeWidth="12"
+    />
+    <rect
+      x="145"
+      y="132"
+      width="70"
+      height="69"
+      rx="16"
+      fill="url(#cc-lock-gradient)"
+    />
+    <circle cx="180" cy="160" r="8" fill="#6652F2" />
+    <path d="M177 165h6l3 16h-12l3-16Z" fill="#6652F2" />
+    <circle cx="264" cy="166" r="28" fill="#fff" opacity=".96" />
+    <circle cx="264" cy="166" r="22" fill="#2D8DF5" />
+    <path
+      d="m254 166 7 7 14-15"
+      stroke="#fff"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="5"
+    />
+    <circle cx="88" cy="114" r="7" fill="#A5B4FC" />
+    <path
+      d="M286 76v18m-9-9h18"
+      stroke="#78A8FF"
+      strokeLinecap="round"
+      strokeWidth="4"
+    />
+    <path
+      d="M62 192v12m-6-6h12"
+      stroke="#8A8BFF"
+      strokeLinecap="round"
+      strokeWidth="3"
+    />
+  </svg>
 );
 
 const ChangePasswordSettings = () => {
@@ -267,136 +384,179 @@ const ChangePasswordSettings = () => {
     <>
       <ToastNotice toast={toast} onDismiss={() => setToast(null)} />
 
-      <Card className="w-full rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_64px_-36px_rgba(15,23,42,0.26)] transition-shadow duration-200">
-        <CardHeader className="space-y-1.5 px-6 pb-0 pt-6 sm:px-8 sm:pt-8">
-          <div className="space-y-2">
-            <CardTitle className="text-2xl tracking-tight text-slate-950">
-              Change Password
-            </CardTitle>
-            <CardDescription className="text-sm text-slate-600">
-              Update your password securely.
-            </CardDescription>
-          </div>
-        </CardHeader>
+      <section className="cc-password-page">
+        <div className="cc-password-dot-grid cc-password-dot-grid--top" aria-hidden="true" />
+        <div className="cc-password-dot-grid cc-password-dot-grid--bottom" aria-hidden="true" />
+        <svg
+          aria-hidden="true"
+          className="cc-password-heartbeat"
+          fill="none"
+          viewBox="0 0 360 100"
+        >
+          <path
+            d="M2 54h94l20-1 16-32 28 62 25-43 18 14h155"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="4"
+          />
+        </svg>
 
-        <CardContent className="px-6 pb-6 pt-6 sm:px-8 sm:pb-8">
-          <form className="space-y-5" onSubmit={handleSubmit}>
-            <PasswordField
-              autoComplete="current-password"
-              disabled={isPasswordUpdatePending}
-              error={validationErrors.currentPassword}
-              label="Current Password"
-              message={currentPasswordMessage}
-              messageClassName={
-                validationErrors.currentPassword ? "text-rose-600" : undefined
-              }
-              name="currentPassword"
-              placeholder="Enter your current password"
-              passwordVisible={passwordVisibility.currentPassword}
-              value={formData.currentPassword}
-              onToggleVisibility={() =>
-                togglePasswordVisibility("currentPassword")
-              }
-              onBlur={handleFieldBlur}
-              onChange={handleFieldChange}
-            />
+        <div className="cc-password-layout">
+          <section className="cc-password-hero" aria-label="Account security">
+            <PasswordSecurityIllustration />
+            <h2>
+              Your Security
+              <br />
+              Our <span>Priority</span>
+            </h2>
+            <p>
+              A stronger password keeps your CureCode account safe and secure.
+            </p>
+            <span className="cc-password-hero-accent" aria-hidden="true" />
+          </section>
 
-            <div className="space-y-3">
-              <PasswordField
-                autoComplete="new-password"
-                disabled={isPasswordUpdatePending}
-                error={validationErrors.newPassword}
-                label="New Password"
-                message={newPasswordMessage}
-                messageClassName={
-                  validationErrors.newPassword ? "text-rose-600" : undefined
-                }
-                name="newPassword"
-                placeholder="Create a stronger password"
-                passwordVisible={passwordVisibility.newPassword}
-                value={formData.newPassword}
-                onToggleVisibility={() => togglePasswordVisibility("newPassword")}
-                onBlur={handleFieldBlur}
-                onChange={handleFieldChange}
-              />
+          <Card className="cc-password-card">
+            <CardHeader className="cc-password-card-header">
+              <div className="cc-password-lock-badge" aria-hidden="true">
+                <LockKeyhole />
+              </div>
+              <CardTitle className="cc-password-title">
+                Change Password
+              </CardTitle>
+              <CardDescription className="cc-password-description">
+                Keep your account secure. Update your password regularly.
+              </CardDescription>
+              <span className="cc-password-title-accent" aria-hidden="true" />
+            </CardHeader>
 
-              {passwordValidationError ? (
-                <div className="space-y-2">
-                  <p className="text-xs text-slate-500">
-                    Use at least 8 characters with uppercase and lowercase letters, a number, and a special character.
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                      <div
+            <CardContent className="cc-password-card-content">
+              <form className="space-y-4 sm:space-y-[18px]" onSubmit={handleSubmit}>
+                <PasswordField
+                  autoComplete="current-password"
+                  disabled={isPasswordUpdatePending}
+                  error={validationErrors.currentPassword}
+                  label="Current Password"
+                  message={currentPasswordMessage}
+                  messageClassName={
+                    validationErrors.currentPassword ? "text-rose-600" : undefined
+                  }
+                  name="currentPassword"
+                  placeholder="Enter your current password"
+                  passwordVisible={passwordVisibility.currentPassword}
+                  value={formData.currentPassword}
+                  onToggleVisibility={() =>
+                    togglePasswordVisibility("currentPassword")
+                  }
+                  onBlur={handleFieldBlur}
+                  onChange={handleFieldChange}
+                />
+
+                <div className="space-y-2.5">
+                  <PasswordField
+                    autoComplete="new-password"
+                    disabled={isPasswordUpdatePending}
+                    error={validationErrors.newPassword}
+                    label="New Password"
+                    message={newPasswordMessage}
+                    messageClassName={
+                      validationErrors.newPassword ? "text-rose-600" : undefined
+                    }
+                    name="newPassword"
+                    placeholder="Create a strong password"
+                    passwordVisible={passwordVisibility.newPassword}
+                    value={formData.newPassword}
+                    onToggleVisibility={() => togglePasswordVisibility("newPassword")}
+                    onBlur={handleFieldBlur}
+                    onChange={handleFieldChange}
+                  />
+
+                  <div className="cc-password-strength">
+                    <p className="cc-password-guidance">
+                      Use at least 8 characters with uppercase and lowercase
+                      letters, a number, and a special character.
+                    </p>
+                    <div className="flex items-center gap-3">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/80">
+                        <div
+                          className={cn(
+                            "h-full rounded-full transition-all duration-300 ease-out",
+                            strengthMeta.tone === "emerald" && "bg-emerald-500",
+                            strengthMeta.tone === "amber" && "bg-amber-400",
+                            strengthMeta.tone === "rose" && "bg-rose-500",
+                            strengthMeta.tone === "slate" && "bg-slate-300"
+                          )}
+                          style={{ width: `${strengthMeta.width}%` }}
+                        />
+                      </div>
+                      <span
                         className={cn(
-                          "h-full rounded-full transition-all duration-300 ease-out",
-                          strengthMeta.tone === "emerald" && "bg-emerald-500",
-                          strengthMeta.tone === "amber" && "bg-amber-400",
-                          strengthMeta.tone === "rose" && "bg-rose-500",
-                          strengthMeta.tone === "slate" && "bg-slate-300"
+                          "min-w-[58px] text-right text-xs font-bold transition-colors duration-200",
+                          strengthMeta.tone === "emerald" && "text-emerald-600",
+                          strengthMeta.tone === "amber" && "text-amber-600",
+                          strengthMeta.tone === "rose" && "text-rose-600",
+                          strengthMeta.tone === "slate" && "text-slate-500"
                         )}
-                        style={{ width: `${strengthMeta.width}%` }}
-                      />
+                      >
+                        Password strength: {strengthMeta.label}
+                      </span>
                     </div>
-                    <span
-                      className={cn(
-                        "min-w-[56px] text-right text-xs font-semibold transition-colors duration-200",
-                        strengthMeta.tone === "emerald" &&
-                          "text-emerald-600",
-                        strengthMeta.tone === "amber" && "text-amber-600",
-                        strengthMeta.tone === "rose" && "text-rose-600",
-                        strengthMeta.tone === "slate" && "text-slate-500"
-                      )}
-                    >
-                      {strengthMeta.label}
-                    </span>
                   </div>
                 </div>
-              ) : null}
-            </div>
 
-            <PasswordField
-              autoComplete="new-password"
-              disabled={isPasswordUpdatePending}
-              error={validationErrors.confirmPassword}
-              label="Confirm New Password"
-              message={confirmPasswordMessage}
-              messageClassName={
-                validationErrors.confirmPassword
-                  ? "text-rose-600"
-                  : "text-emerald-600"
-              }
-              name="confirmPassword"
-              placeholder="Re-enter your new password"
-              passwordVisible={passwordVisibility.confirmPassword}
-              value={formData.confirmPassword}
-              onToggleVisibility={() =>
-                togglePasswordVisibility("confirmPassword")
-              }
-              onBlur={handleFieldBlur}
-              onChange={handleFieldChange}
-            />
+                <PasswordField
+                  autoComplete="new-password"
+                  disabled={isPasswordUpdatePending}
+                  error={validationErrors.confirmPassword}
+                  label="Confirm New Password"
+                  message={confirmPasswordMessage}
+                  messageClassName={
+                    validationErrors.confirmPassword
+                      ? "text-rose-600"
+                      : "text-emerald-600"
+                  }
+                  name="confirmPassword"
+                  placeholder="Re-enter your new password"
+                  passwordVisible={passwordVisibility.confirmPassword}
+                  value={formData.confirmPassword}
+                  onToggleVisibility={() =>
+                    togglePasswordVisibility("confirmPassword")
+                  }
+                  onBlur={handleFieldBlur}
+                  onChange={handleFieldChange}
+                />
 
-            <Button
-              className="mt-1 h-12 w-full rounded-2xl bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-[0_18px_34px_-18px_rgba(37,99,235,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:from-blue-700 hover:to-sky-600 hover:shadow-[0_22px_42px_-18px_rgba(37,99,235,0.62)]"
-              disabled={isUpdateDisabled}
-              type="submit"
-            >
-              {isPasswordUpdatePending ? (
-                <>
-                  <LoaderCircle className="h-4 w-4 animate-spin" />
-                  Updating...
-                </>
-              ) : (
-                <>
-                  <KeyRound className="h-4 w-4" />
-                  Update Password
-                </>
-              )}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+              <Button
+                className="cc-password-submit mt-1 h-12 w-full rounded-full text-white transition-all duration-200"
+                disabled={isUpdateDisabled}
+                type="submit"
+              >
+                {isPasswordUpdatePending ? (
+                  <>
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                    Updating...
+                  </>
+                ) : (
+                  <>
+                    <KeyRound className="h-4 w-4" />
+                    Update Password
+                  </>
+                )}
+              </Button>
+            </form>
+            </CardContent>
+          </Card>
+
+          <div className="cc-password-ambient" aria-hidden="true">
+            <span className="cc-password-ambient-plus cc-password-ambient-plus--one">
+              +
+            </span>
+            <span className="cc-password-ambient-plus cc-password-ambient-plus--two">
+              +
+            </span>
+          </div>
+        </div>
+      </section>
     </>
   );
 };
