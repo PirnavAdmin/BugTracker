@@ -5,6 +5,9 @@ const assert = require("node:assert/strict");
 
 const Project = require("../models/Project");
 const ProjectMember = require("../models/ProjectMember");
+const ProjectTeam = require("../models/ProjectTeam");
+const Team = require("../models/Team");
+const TeamMember = require("../models/TeamMember");
 const {
   buildProjectAccessQuery,
   buildWorkspaceProjectQuery,
@@ -13,21 +16,37 @@ const {
 
 const createDistinctQuery = (value) => ({ distinct: async () => value });
 
-test("tester project access is limited to that user's direct assignments", async () => {
+test("tester project access combines team memberships and direct assignments", async () => {
   const originalMemberFind = ProjectMember.find;
   const originalProjectFind = Project.find;
+  const originalTeamMemberFind = TeamMember.find;
+  const originalTeamFind = Team.find;
+  const originalProjectTeamFind = ProjectTeam.find;
   const seenMemberFilters = [];
+  const seenTeamMemberFilters = [];
   const seenProjectFilters = [];
   const testerOne = "tester-one";
   const testerTwo = "tester-two";
 
+  TeamMember.find = (filter) => {
+    seenTeamMemberFilters.push(filter);
+    return createDistinctQuery(filter.userId === testerOne ? ["team-one"] : []);
+  };
+  Team.find = (filter) => createDistinctQuery(filter._id.$in);
+  ProjectTeam.find = (filter) =>
+    createDistinctQuery(filter.teamId.$in.includes("team-one") ? ["project-team"] : []);
   ProjectMember.find = (filter) => {
     seenMemberFilters.push(filter);
-    return createDistinctQuery(filter.userId === testerOne ? ["project-one"] : ["project-two"]);
+    return createDistinctQuery(
+      filter.userId === testerOne ? ["project-team", "project-one"] : ["project-two"]
+    );
   };
   Project.find = (filter) => {
     seenProjectFilters.push(filter);
-    return createDistinctQuery(filter._id.$in);
+    if (filter._id?.$in) {
+      return createDistinctQuery(filter._id.$in);
+    }
+    return createDistinctQuery([]);
   };
 
   try {
@@ -36,11 +55,12 @@ test("tester project access is limited to that user's direct assignments", async
     const firstQuery = await buildProjectAccessQuery(firstUser);
     const secondQuery = await buildProjectAccessQuery(secondUser);
 
-    assert.deepEqual(await getProjectIdsForTester(firstUser), ["project-one"]);
-    assert.deepEqual(firstQuery._id, { $in: ["project-one"] });
+    assert.deepEqual(await getProjectIdsForTester(firstUser), ["project-team", "project-one"]);
+    assert.deepEqual(firstQuery._id, { $in: ["project-team", "project-one"] });
     assert.deepEqual(secondQuery._id, { $in: ["project-two"] });
     assert.equal(firstQuery.$or, undefined);
     assert.equal(secondQuery.$or, undefined);
+    assert.equal(seenTeamMemberFilters[0].userId, testerOne);
     assert.equal(seenMemberFilters[0].userId, testerOne);
     assert.equal(seenMemberFilters[1].userId, testerTwo);
     assert.equal(seenProjectFilters[0].workspaceId, "workspace-a");
@@ -48,6 +68,9 @@ test("tester project access is limited to that user's direct assignments", async
   } finally {
     ProjectMember.find = originalMemberFind;
     Project.find = originalProjectFind;
+    TeamMember.find = originalTeamMemberFind;
+    Team.find = originalTeamFind;
+    ProjectTeam.find = originalProjectTeamFind;
   }
 });
 

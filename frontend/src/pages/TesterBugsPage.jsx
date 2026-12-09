@@ -6,7 +6,7 @@ import {
   createIssue,
   deleteIssue,
   fetchIssues,
-  fetchBugReportingProjects,
+  fetchProjects,
   updateIssue,
   uploadIssueAttachment,
 } from "@/lib/api";
@@ -96,6 +96,14 @@ const isReporterEditableWorkQueueBug = (issue, testerId) => {
     ].includes(status)
   );
 };
+const isTesterTeam = (team, testerId) =>
+  (team?.members || []).some((member) => resolveUserId(member) === testerId);
+const getAssignedTeamsForTester = (project, testerId) =>
+  getProjectTeams(project).filter((team) => isTesterTeam(team, testerId));
+const isDirectProjectMember = (project, testerId) =>
+  (project?.projectMembers || []).some(
+    (member) => resolveUserId(member?.user || member?.userId || member) === testerId
+  );
 const readSavedBugSelection = () => {
   if (typeof window === "undefined") {
     return { enabled: false, projectId: "", teamId: "" };
@@ -128,7 +136,13 @@ const readActiveTestingSession = () => {
   }
 };
 
-const buildBugProject = (project) => {
+const buildTesterProject = (project, testerId) => {
+  const assignedTeams = getAssignedTeamsForTester(project, testerId);
+
+  if (!assignedTeams.length && !isDirectProjectMember(project, testerId)) {
+    return null;
+  }
+
   const teams = getProjectTeams(project);
   const uniqueMembers = new Map();
 
@@ -191,8 +205,8 @@ const TesterBugsPage = () => {
     isLoading: isProjectsLoading,
     error: projectsError,
   } = useQuery({
-    queryKey: ["projects", "bug-reporting"],
-    queryFn: fetchBugReportingProjects,
+    queryKey: ["projects"],
+    queryFn: fetchProjects,
   });
 
   const {
@@ -226,9 +240,9 @@ const TesterBugsPage = () => {
     return () => window.clearTimeout(timeoutId);
   }, [toast?.id]);
 
-  const bugProjects = useMemo(
-    () => projects.map((project) => buildBugProject(project)),
-    [projects]
+  const assignedProjects = useMemo(
+    () => projects.map((project) => buildTesterProject(project, testerId)).filter(Boolean),
+    [projects, testerId]
   );
 
   const reportedIssues = useMemo(
@@ -527,11 +541,11 @@ const TesterBugsPage = () => {
     );
   }
 
-  if (!bugProjects.length) {
+  if (!assignedProjects.length) {
     return (
       <EmptyState
-        title="No projects available"
-        description="There are no projects available for bug reporting in this workspace."
+        title="No assigned projects yet"
+        description="Once an admin adds you to a project team, you can report and track bugs from this page."
         icon={<FolderKanban className="h-5 w-5" />}
       />
     );
@@ -539,30 +553,30 @@ const TesterBugsPage = () => {
 
   const savedProjectExists =
     savedBugSelection.enabled &&
-    bugProjects.some(
+    assignedProjects.some(
       (project) => String(project._id) === String(savedBugSelection.projectId)
     );
   const savedProject = savedProjectExists
-    ? bugProjects.find(
+    ? assignedProjects.find(
         (project) => String(project._id) === String(savedBugSelection.projectId)
       )
     : null;
   const requestedProjectId = searchParams.get("projectId") || "";
   const requestedProjectExists =
     requestedProjectId &&
-    bugProjects.some((project) => String(project._id) === String(requestedProjectId));
+    assignedProjects.some((project) => String(project._id) === String(requestedProjectId));
   const activeTestingSession = readActiveTestingSession();
   const activeSessionProjectExists =
     activeTestingSession?.status === "In Progress" &&
     activeTestingSession?.projectId &&
-    bugProjects.some(
+    assignedProjects.some(
       (project) => String(project._id) === String(activeTestingSession.projectId)
     );
   const sessionProjectId = activeSessionProjectExists ? String(activeTestingSession.projectId) : "";
   const defaultProjectId = requestedProjectExists
     ? String(requestedProjectId)
     : sessionProjectId || (savedProjectExists ? savedBugSelection.projectId : "");
-  const defaultProject = bugProjects.find(
+  const defaultProject = assignedProjects.find(
     (project) => String(project._id) === String(defaultProjectId)
   );
   const savedTeamExists =
@@ -702,7 +716,7 @@ const TesterBugsPage = () => {
               onChange={(event) => setFilters((current) => ({ ...current, projectId: event.target.value }))}
             >
               <option value="all">All projects</option>
-              {bugProjects.map((project) => (
+              {assignedProjects.map((project) => (
                 <option key={project._id} value={project._id}>
                   {project.name}
                 </option>
@@ -769,7 +783,7 @@ const TesterBugsPage = () => {
             return createdIssue;
           }}
           onUploadAttachment={(payload) => uploadAttachmentMutation.mutateAsync(payload)}
-          projects={bugProjects}
+          projects={assignedProjects}
           allowedTypes={["Bug"]}
           showAssigneeField={false}
           showStatusField={false}
@@ -802,7 +816,7 @@ const TesterBugsPage = () => {
         }}
         onUpdateIssue={(id, payload) => updateIssueMutation.mutateAsync({ id, payload })}
         open={Boolean(selectedIssue)}
-        projects={bugProjects}
+        projects={assignedProjects}
         updatingId={updateIssueMutation.isPending ? updateIssueMutation.variables?.id : ""}
         canEditCoreDetails={isReporterEditableWorkQueueBug(selectedIssue, testerId)}
         restrictToReporterBugDetails={isReporterEditableWorkQueueBug(selectedIssue, testerId)}

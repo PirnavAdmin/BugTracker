@@ -19,7 +19,6 @@ const asyncHandler = require("../utils/asyncHandler");
 const { ROLE_ADMIN, ROLE_MANAGER, ROLE_TEAM_LEAD, ROLE_TESTER, hasAdminAccess } = require("../utils/roles");
 const {
   buildProjectAccessQuery,
-  buildWorkspaceProjectQuery,
   loadSerializedProjectById,
   mergeProjectTeamIds,
   serializeProjectsWithRelations,
@@ -1170,11 +1169,7 @@ const getProjects = asyncHandler(async (req, res) => {
     throw new Error("Unauthorized");
   }
 
-  const isBugReportingScope = String(req.query?.scope || "") === "bug-reporting";
-  const projectQuery =
-    isBugReportingScope && req.user.role === ROLE_TESTER
-      ? buildWorkspaceProjectQuery(req.user)
-      : await buildProjectQuery(req.user);
+  const projectQuery = await buildProjectQuery(req.user);
   const projectDataStartedAt = performance.now();
   const projects = await populateProject(
     Project.find(projectQuery).select("+favoriteUserIds")
