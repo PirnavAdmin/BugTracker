@@ -404,21 +404,32 @@ const getProjectIdsForTester = async (user) => {
     return [];
   }
 
-  const directlyAssignedProjectIds = await ProjectMember.find({ userId }).distinct("projectId");
+  const [teamProjectIds, directlyAssignedProjectIds] = await Promise.all([
+    getProjectIdsForUserThroughTenantTeams(user),
+    ProjectMember.find({ userId }).distinct("projectId"),
+  ]);
 
-  if (!directlyAssignedProjectIds.length) {
-    return [];
-  }
+  const verifiedDirectProjectIds = directlyAssignedProjectIds.length
+    ? await Project.find(
+        withTenantFilter(
+          {
+            _id: { $in: directlyAssignedProjectIds },
+            workspaceId,
+          },
+          user
+        )
+      ).distinct("_id")
+    : [];
 
-  return Project.find(
-    withTenantFilter(
-      {
-        _id: { $in: directlyAssignedProjectIds },
-        workspaceId,
-      },
-      user
-    )
-  ).distinct("_id");
+  const uniqueProjectIds = new Map();
+
+  [...teamProjectIds, ...verifiedDirectProjectIds].forEach((projectId) => {
+    if (projectId) {
+      uniqueProjectIds.set(String(projectId), projectId);
+    }
+  });
+
+  return Array.from(uniqueProjectIds.values());
 };
 
 // Some module views (for example bug reporting) need the complete project
