@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import ToastNotice from "@/components/shared/ToastNotice";
 import { useAuth } from "@/hooks/use-auth";
 import { useChatStore } from "@/lib/chatStore";
+import { getPageTitle } from "@/lib/pageTitle";
 import { getChatSocket } from "@/lib/socket";
 
 const NOTIFICATION_SOUND_URL = `${import.meta.env.BASE_URL}audio/notification.mp3`;
@@ -67,6 +68,7 @@ const ChatRealtimeBridge = () => {
 
   useEffect(() => {
     pathnameRef.current = location.pathname;
+    originalTitleRef.current = getPageTitle(location.pathname);
   }, [location.pathname]);
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { Suspense, lazy, useLayoutEffect } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import ActivityTracker from "@/components/presence/ActivityTracker";
 import { PresenceProvider } from "@/context/PresenceContext";
@@ -22,6 +22,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchScreenPermissions } from "@/lib/api";
+import { getPageTitle } from "@/lib/pageTitle";
 
 const AppShell = lazy(() => import("@/components/layout/AppShell"));
 const AuthPage = lazy(() => import("@/pages/AuthPage"));
@@ -244,10 +245,17 @@ const TasksRoute = () => {
   return ADMIN_PANEL_ROLES.includes(role) ? <IssuesPage /> : <TasksPage />;
 };
 
-const App = () => (
-  <PresenceProvider>
-    <ActivityTracker />
-    <Routes>
+const App = () => {
+  const { pathname } = useLocation();
+
+  useLayoutEffect(() => {
+    document.title = getPageTitle(pathname);
+  }, [pathname]);
+
+  return (
+    <PresenceProvider>
+      <ActivityTracker />
+      <Routes>
     <Route path="/" element={<Suspense fallback={<PublicRouteFallback />}><PublicSite /></Suspense>} />
     <Route path="/pricing" element={<Suspense fallback={<PublicRouteFallback />}><PublicSite /></Suspense>} />
     <Route path="/features" element={<Suspense fallback={<PublicRouteFallback />}><PublicSite /></Suspense>} />
@@ -623,8 +631,9 @@ const App = () => (
       />
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-  </PresenceProvider>
-);
+      </Routes>
+    </PresenceProvider>
+  );
+};
 
 export default App;
