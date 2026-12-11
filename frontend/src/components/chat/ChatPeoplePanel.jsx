@@ -112,7 +112,7 @@ const ChatPeoplePanel = ({
       (conversation.participants || []).forEach(registerUser);
     });
 
-    // Index direct conversations, shared group channels, and CureCode squads
+    // Index direct conversations, shared group channels, and PLUXCODE squads
     const directByUserId = new Map();
     const sharedChannelsByUserId = new Map();
 
@@ -286,7 +286,7 @@ const ChatPeoplePanel = ({
   return (
     <section className="flex h-full flex-1 overflow-hidden rounded-[28px] border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* CureCode People Header */}
+        {/* PLUXCODE People Header */}
         <div className="border-b border-slate-200 bg-white/88 px-5 py-4 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
             <div className="flex items-start gap-3">
@@ -550,7 +550,7 @@ const ChatPeoplePanel = ({
         </div>
       </div>
 
-      {/* CureCode Contact Spotlight Sidebar (Teams People detail pane) */}
+      {/* PLUXCODE Contact Spotlight Sidebar (Teams People detail pane) */}
       {selectedPerson ? (
         <aside className="dashboard-scrollbar hidden w-[340px] shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white p-5 xl:flex dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-col items-center text-center">
@@ -663,7 +663,7 @@ const ChatPeoplePanel = ({
             </div>
           ) : null}
 
-          {/* CureCode Teams */}
+          {/* PLUXCODE Teams */}
           <div className="mt-5">
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
               Teams & Squads ({selectedPerson.teams.length})

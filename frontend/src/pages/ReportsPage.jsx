@@ -647,7 +647,7 @@ const generatePdfBlob = (rows = [], reportTitle = "Report", scopeSummary = "", m
     if (p === 0) {
       // Blue executive banner
       ops.push("q 0.145 0.388 0.921 rg 36 760 523 52 re f Q");
-      ops.push("BT /F1 15 Tf 1 1 1 rg 1 0 0 1 50 790 Tm (CureCode Enterprise Reporting) Tj ET");
+      ops.push("BT /F1 15 Tf 1 1 1 rg 1 0 0 1 50 790 Tm (PLUXCODE Enterprise Reporting) Tj ET");
       ops.push(`BT /F2 10 Tf 1 1 1 rg 1 0 0 1 50 772 Tm (${sanitize(reportTitle)}) Tj ET`);
 
       // Scope & generation box
@@ -696,7 +696,7 @@ const generatePdfBlob = (rows = [], reportTitle = "Report", scopeSummary = "", m
 
     // Page footer
     ops.push("q 0.85 0.88 0.92 RG 0.5 w 36 38 m 559 38 l S Q");
-    ops.push("BT /F2 7.5 Tf 0.5 0.55 0.6 rg 1 0 0 1 36 26 Tm (Confidential -- CureCode Enterprise Analytics) Tj ET");
+    ops.push("BT /F2 7.5 Tf 0.5 0.55 0.6 rg 1 0 0 1 36 26 Tm (Confidential -- PLUXCODE Enterprise Analytics) Tj ET");
     ops.push(`BT /F2 7.5 Tf 0.5 0.55 0.6 rg 1 0 0 1 480 26 Tm (Page ${p + 1} of ${totalPages}) Tj ET`);
 
     pages.push(ops.join("\n"));
@@ -1385,7 +1385,7 @@ const ReportsLoading = ({ title = "Reports", subtitle = "Preparing your report d
   <div className="space-y-5">
     <Card className="rounded-[16px] border-slate-200 bg-white">
       <CardContent className="p-5">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600">CureCode Reports</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-blue-600">PLUXCODE Reports</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-950">{title}</h1>
         <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
       </CardContent>
@@ -1945,7 +1945,7 @@ const QaAnalyticsDashboard = ({ user }) => {
         </AnalyticsPanel>
       </section>
 
-      <AnalyticsPanel title="QA Cycle Time" description="Git to QA lifecycle timing based on available CureCode timestamps.">
+      <AnalyticsPanel title="QA Cycle Time" description="Git to QA lifecycle timing based on available PLUXCODE timestamps.">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <MiniStat label="Time to QA" tone="amber" value={buildRows.length && tasks.length ? formatDuration(Math.max(0, getQaIssueTime(tasks[0]) - new Date(buildRows[0].pushedAt || tasks[0].createdAt).getTime())) : "—"} />
           <MiniStat label="Testing Duration" tone="blue" value={formatMaybeDuration(avgQaTime)} />
@@ -5185,7 +5185,7 @@ const ShareReportModal = ({
         await navigator.share({
           files: [file],
           title: reportTitle,
-          text: `CureCode Report: ${reportTitle} (${label})\nScope: ${scopeSummary || "All"}`,
+          text: `PLUXCODE Report: ${reportTitle} (${label})\nScope: ${scopeSummary || "All"}`,
         });
         onToast("success", `${filename} shared successfully.`);
         onOpenChange(false);
@@ -5206,7 +5206,7 @@ const ShareReportModal = ({
   const handleWhatsAppShare = async () => {
     if (selectedFormat === "pdf") {
       const text = encodeURIComponent(
-        `*CureCode Report - ${reportTitle}*\nFormat: PDF Executive Report\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\n📎 Attached Document: ${reportTitle}.pdf`
+        `*PLUXCODE Report - ${reportTitle}*\nFormat: PDF Executive Report\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\n📎 Attached Document: ${reportTitle}.pdf`
       );
       window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank", "noopener,noreferrer");
       handlePrintPdfTemplate();
@@ -5224,7 +5224,7 @@ const ShareReportModal = ({
           await navigator.share({
             files: [file],
             title: reportTitle,
-            text: `*CureCode Report - ${reportTitle}*\nFormat: ${label} (${filename})\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}`,
+            text: `*PLUXCODE Report - ${reportTitle}*\nFormat: ${label} (${filename})\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}`,
           });
           onToast("success", "Report shared to WhatsApp!");
           onOpenChange(false);
@@ -5235,7 +5235,7 @@ const ShareReportModal = ({
       }
 
       const text = encodeURIComponent(
-        `*CureCode Report - ${reportTitle}*\nFormat: ${label} (${filename})\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\n📎 Attached Document: ${filename}`
+        `*PLUXCODE Report - ${reportTitle}*\nFormat: ${label} (${filename})\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\n📎 Attached Document: ${filename}`
       );
       window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank", "noopener,noreferrer");
       onToast("success", `${filename} downloaded! Ready to attach in WhatsApp.`);
@@ -5249,7 +5249,7 @@ const ShareReportModal = ({
   const handleTeamsShare = async () => {
     if (selectedFormat === "pdf") {
       const text = encodeURIComponent(
-        `CureCode Report: ${reportTitle}\nFormat: PDF Executive Report\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\nAttached Document: ${reportTitle}.pdf`
+        `PLUXCODE Report: ${reportTitle}\nFormat: PDF Executive Report\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\nAttached Document: ${reportTitle}.pdf`
       );
       window.open(`https://teams.microsoft.com/share?msgText=${text}`, "_blank", "noopener,noreferrer");
       handlePrintPdfTemplate();
@@ -5261,7 +5261,7 @@ const ShareReportModal = ({
       const { blob, filename, label } = await generateCurrentFile(selectedFormat);
       downloadBlob(blob, filename);
       const text = encodeURIComponent(
-        `CureCode Report: ${reportTitle}\nFormat: ${label} (${filename})\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\nAttached Document: ${filename}`
+        `PLUXCODE Report: ${reportTitle}\nFormat: ${label} (${filename})\n${scopeSummary ? `Scope: ${scopeSummary}\n` : ""}${metricsSummary ? `Metrics: ${metricsSummary}\n` : ""}\nAttached Document: ${filename}`
       );
       window.open(`https://teams.microsoft.com/share?msgText=${text}`, "_blank", "noopener,noreferrer");
       onToast("success", `${filename} downloaded! Ready to attach in MS Teams.`);
@@ -5274,9 +5274,9 @@ const ShareReportModal = ({
 
   const handleEmailShare = async () => {
     if (selectedFormat === "pdf") {
-      const subject = encodeURIComponent(`CureCode Report [PDF]: ${reportTitle}`);
+      const subject = encodeURIComponent(`PLUXCODE Report [PDF]: ${reportTitle}`);
       const body = encodeURIComponent(
-        `Hi team,\n\nPlease find the ${reportTitle} attached.\n\nScope: ${scopeSummary || "All"}\n${metricsSummary ? `Key Metrics: ${metricsSummary}\n` : ""}\nBest regards,\nCureCode`
+        `Hi team,\n\nPlease find the ${reportTitle} attached.\n\nScope: ${scopeSummary || "All"}\n${metricsSummary ? `Key Metrics: ${metricsSummary}\n` : ""}\nBest regards,\nPLUXCODE`
       );
       window.location.href = `mailto:?subject=${subject}&body=${body}`;
       handlePrintPdfTemplate();
@@ -5287,9 +5287,9 @@ const ShareReportModal = ({
     try {
       const { blob, filename, label } = await generateCurrentFile(selectedFormat);
       downloadBlob(blob, filename);
-      const subject = encodeURIComponent(`CureCode Report [${label}]: ${reportTitle}`);
+      const subject = encodeURIComponent(`PLUXCODE Report [${label}]: ${reportTitle}`);
       const body = encodeURIComponent(
-        `Hi team,\n\nPlease find the ${reportTitle} (${label}) attached as ${filename}.\n\nScope: ${scopeSummary || "All"}\n${metricsSummary ? `Key Metrics: ${metricsSummary}\n` : ""}\nBest regards,\nCureCode`
+        `Hi team,\n\nPlease find the ${reportTitle} (${label}) attached as ${filename}.\n\nScope: ${scopeSummary || "All"}\n${metricsSummary ? `Key Metrics: ${metricsSummary}\n` : ""}\nBest regards,\nPLUXCODE`
       );
       window.location.href = `mailto:?subject=${subject}&body=${body}`;
       onToast("success", `${filename} downloaded! Attach it to your email.`);
@@ -5303,7 +5303,7 @@ const ShareReportModal = ({
   const handleCopySummary = async () => {
     try {
       const summaryText = [
-        `📊 CureCode Report: ${reportTitle}`,
+        `📊 PLUXCODE Report: ${reportTitle}`,
         scopeSummary ? `🔍 Scope: ${scopeSummary}` : null,
         metricsSummary ? `📈 Key Metrics: ${metricsSummary}` : null,
         `📄 Document: ${reportTitle} (${selectedFormat.toUpperCase()})`,
@@ -6800,7 +6800,7 @@ const JiraReportsDashboard = () => {
         <div className="hidden print:block print:mb-4 print:pb-3 print:border-b-2 print:border-slate-800">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <img src={pirnavLogo} alt="CureCode" className="h-9 w-auto object-contain" />
+              <img src={pirnavLogo} alt="PLUXCODE" className="h-9 w-auto object-contain" />
               <div>
                 <h1 className="text-xl font-black tracking-tight text-slate-950">
                   {currentReportMeta.title}
@@ -6809,7 +6809,7 @@ const JiraReportsDashboard = () => {
               </div>
             </div>
             <div className="text-right text-[10px] text-slate-600 space-y-0.5 leading-tight">
-              <p className="font-bold text-slate-900">Workspace: {user?.workspaceId || "CureCode"}</p>
+              <p className="font-bold text-slate-900">Workspace: {user?.workspaceId || "PLUXCODE"}</p>
               <p>Generated: {new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}</p>
               <p>Author: {user?.name || "Workspace Member"}</p>
             </div>
@@ -6868,7 +6868,7 @@ const JiraReportsDashboard = () => {
         {/* EXECUTIVE PRINT TEMPLATE FOOTER (Rendered only on Print/PDF) */}
         {/* ======================================================== */}
         <div className="hidden print:flex items-center justify-between border-t border-slate-300 pt-2.5 mt-6 text-[9px] text-slate-500">
-          <span>Confidential — CureCode Enterprise Analytics</span>
+          <span>Confidential — PLUXCODE Enterprise Analytics</span>
           <span>https://curecode.pirnav.com/reports</span>
           <span>Generated Automatically</span>
         </div>

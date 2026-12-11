@@ -66,7 +66,7 @@ const ProfilePage = () => {
         type: "warning",
         title: "APK unavailable",
         message:
-          "CureCode.apk is not available right now. Please upload the APK to frontend/public/downloads and redeploy.",
+          "The Android app package is not available right now. Please upload the APK to frontend/public/downloads and redeploy.",
       });
     }
   };

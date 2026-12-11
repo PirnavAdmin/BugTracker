@@ -56,7 +56,7 @@ const ChatRealtimeBridge = () => {
   const currentUserIdRef = useRef("");
   const pathnameRef = useRef(location.pathname);
   const unreadBackgroundCountRef = useRef(0);
-  const originalTitleRef = useRef(document.title || "CureCode");
+  const originalTitleRef = useRef(document.title || "PLUXCODE");
 
   useEffect(() => {
     activeConversationRef.current = String(activeConversationId || "");
@@ -85,7 +85,7 @@ const ChatRealtimeBridge = () => {
   // Restore document title when user focuses back to the tab
   useEffect(() => {
     if (!document.title.startsWith("(")) {
-      originalTitleRef.current = document.title || "CureCode";
+      originalTitleRef.current = document.title || "PLUXCODE";
     }
 
     const resetTitleAndCount = () => {

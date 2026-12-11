@@ -295,7 +295,7 @@ export default function LoginPage({ signup = false }) {
               objectPosition: "center",
             }}
             src={pirnavLogo}
-            alt="CureCode"
+            alt="PLUXCODE"
           />
         </Link>
       </header>
@@ -364,8 +364,8 @@ export default function LoginPage({ signup = false }) {
             {forgot
               ? "Use your workspace email to securely reset access."
               : mode === "signup"
-                ? "Start with a CureCode workspace for your team."
-                : "Sign in to your CureCode workspace"}
+                ? "Start with a PLUXCODE workspace for your team."
+                : "Sign in to your PLUXCODE workspace"}
           </p>
           {isInactiveLogout && <InactivityNotice />}
           {!forgot && successMessage ? (
@@ -675,7 +675,7 @@ export default function LoginPage({ signup = false }) {
           )}
           <p className="mt-6 text-center text-sm text-slate-600">
             {mode === "login"
-              ? "Don't have a CureCode workspace? "
+              ? "Don't have a PLUXCODE workspace? "
               : "Already have a workspace? "}
             {mode === "login" ? (
               <Link to="/register" className="font-bold text-violet-700">
