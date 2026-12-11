@@ -531,6 +531,7 @@ export default function LoginPage({ signup = false }) {
                     aria-invalid={Boolean(emailError)}
                     aria-describedby={emailError ? "registration-email-error" : undefined}
                     type="email"
+                    placeholder={mode === "login" ? "you@company.com" : "name@company.com"}
                     value={form.email}
                     onInvalid={(event) => {
                       if (mode !== "signup") return;
@@ -563,6 +564,7 @@ export default function LoginPage({ signup = false }) {
                   <input
                     className={field + (mode === "login" ? " pl-11" : "") + " pr-12"}
                     type={show ? "text" : "password"}
+                    placeholder={mode === "login" ? "Enter your password" : "Create a password"}
                     value={form.password}
                     onChange={(event) => setForm({ ...form, password: event.target.value })}
                     required
