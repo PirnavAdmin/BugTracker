@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bug, Eye, RefreshCcw, Search, UserCircle2, Users2 } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   fetchBugBucket,
   fetchIssues,
@@ -96,7 +96,9 @@ const updateCachedIssue = (issues, issueId, updater) =>
 const DeveloperBugBoardPage = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const searchQuery = searchParams.get("search") || "";
   const bugQuery = searchParams.get("bug") || "";
   const statusQuery = searchParams.get("status");
@@ -804,6 +806,16 @@ const DeveloperBugBoardPage = () => {
         onOpenChange={(open) => {
           if (!open) {
             setSelectedIssue(null);
+            if (location.state?.notificationReturnTo) {
+              navigate(location.state.notificationReturnTo, { replace: true, state: null });
+              return;
+            }
+
+            if (searchParams.get("bug")) {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.delete("bug");
+              setSearchParams(nextParams, { replace: true, state: null });
+            }
           }
         }}
         onUpdateIssue={(id, payload) => statusMutation.mutateAsync({ id, payload })}

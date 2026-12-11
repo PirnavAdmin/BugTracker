@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ClipboardList, FolderKanban, LoaderCircle, Plus, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   createIssue,
@@ -174,6 +174,8 @@ const filterOptions = {
 const TesterBugsPage = () => {
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const reportFormRef = useRef(null);
   const [activePanel, setActivePanel] = useState(() =>
@@ -812,6 +814,16 @@ const TesterBugsPage = () => {
         onOpenChange={(open) => {
           if (!open) {
             setSelectedIssue(null);
+            if (location.state?.notificationReturnTo) {
+              navigate(location.state.notificationReturnTo, { replace: true, state: null });
+              return;
+            }
+
+            if (searchParams.get("bug")) {
+              const nextParams = new URLSearchParams(searchParams);
+              nextParams.delete("bug");
+              setSearchParams(nextParams, { replace: true, state: null });
+            }
           }
         }}
         onUpdateIssue={(id, payload) => updateIssueMutation.mutateAsync({ id, payload })}
