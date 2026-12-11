@@ -3255,12 +3255,40 @@ const ProjectsPage = () => {
                 ) : null}
               </>
             ) : !isProjectsLoading ? (
-              <div className="flex h-full min-h-[320px] flex-col items-center justify-center rounded-[20px] border border-slate-200/80 bg-white p-6 text-center shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 sm:p-8">
-                <span className="mb-5 inline-flex h-20 w-20 items-center justify-center rounded-3xl bg-blue-50 text-blue-500 dark:bg-blue-950/40 dark:text-blue-300">
-                  <FolderOpen className="h-10 w-10" aria-hidden="true" />
-                </span>
-                <h2 className="text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-100 sm:text-3xl">Select a project</h2>
-                <p className="mt-3 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400 sm:text-base">Choose a project to view its overview, teams, and progress.</p>
+              <div className="flex h-full min-h-[320px] flex-col items-center justify-center overflow-hidden rounded-[20px] border border-slate-200/80 bg-white p-6 text-center shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 sm:p-8">
+                <div className="relative mb-4 flex h-36 w-48 items-center justify-center">
+                  <span className="absolute h-32 w-32 rounded-full bg-blue-100/70 blur-2xl dark:bg-blue-500/15" />
+                  <span className="absolute h-16 w-44 rotate-[-10deg] rounded-[50%] border border-blue-200/80 dark:border-blue-400/30" />
+                  <span className="absolute h-12 w-36 rotate-[12deg] rounded-[50%] border border-violet-200/80 dark:border-violet-400/30" />
+                  <span className="absolute left-5 top-6 text-blue-500 dark:text-blue-300">
+                    <BarChart3 className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="absolute right-5 top-8 text-sky-500 dark:text-sky-300">
+                    <GitBranch className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="absolute bottom-5 left-8 text-emerald-500 dark:text-emerald-300">
+                    <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="relative flex h-[76px] w-24 items-center justify-center rounded-2xl border border-blue-100 bg-gradient-to-br from-white via-blue-50 to-violet-100 text-blue-600 shadow-[0_16px_32px_-16px_rgba(50,100,220,0.5)] dark:border-blue-400/20 dark:from-slate-800 dark:via-blue-950/50 dark:to-violet-950/40 dark:text-blue-300">
+                    <FolderOpen className="h-10 w-10" strokeWidth={1.8} aria-hidden="true" />
+                  </span>
+                  <Sparkles className="absolute right-8 top-3 h-4 w-4 text-violet-500 dark:text-violet-300" aria-hidden="true" />
+                  <Sparkles className="absolute bottom-8 right-5 h-3.5 w-3.5 text-blue-400 dark:text-blue-300" aria-hidden="true" />
+                </div>
+                <h2 className="text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-100 sm:text-3xl">Select a Project</h2>
+                <p className="mt-2 max-w-md text-sm leading-6 text-slate-500 dark:text-slate-400 sm:text-base">Choose a project from the list to view its overview, teams, and progress.</p>
+                <button
+                  className="mt-5 inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-blue-500 via-indigo-500 to-violet-600 px-5 text-sm font-semibold text-white shadow-[0_14px_28px_-14px_rgba(79,70,229,0.72)] transition hover:-translate-y-0.5 hover:shadow-[0_18px_34px_-14px_rgba(79,70,229,0.78)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/25"
+                  type="button"
+                  onClick={() => {
+                    setIsCreateTeamDialogOpen(false);
+                    setIsCreateDialogOpen(true);
+                  }}
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Create Project
+                  <span aria-hidden="true">→</span>
+                </button>
               </div>
             ) : null}
           </div>

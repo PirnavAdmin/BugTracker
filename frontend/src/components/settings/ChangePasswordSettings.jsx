@@ -411,7 +411,7 @@ const ChangePasswordSettings = () => {
               Our <span>Priority</span>
             </h2>
             <p>
-              A stronger password keeps your CureCode account safe and secure.
+              A stronger password keeps your PLUXCODE account safe and secure.
             </p>
             <span className="cc-password-hero-accent" aria-hidden="true" />
           </section>

@@ -68,7 +68,7 @@ const PublicRouteFallback = () => (
         alt=""
         className="h-24 w-24 rounded-3xl shadow-[0_20px_55px_rgba(0,0,0,0.35),0_0_36px_rgba(193,38,255,0.24)]"
       />
-      <p className="text-sm font-bold">Loading CureCode</p>
+      <p className="text-sm font-bold">Loading PLUXCODE</p>
     </div>
   </main>
 );

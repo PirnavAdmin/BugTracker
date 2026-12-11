@@ -701,8 +701,8 @@ const AuthPage = () => {
     mode === "forgot"
       ? "We will send a secure OTP to your email."
       : mode === "register"
-        ? "Start planning, tracking, and shipping with CureCode."
-        : "Continue to your CureCode workspace";
+        ? "Start planning, tracking, and shipping with PLUXCODE."
+        : "Continue to your PLUXCODE workspace";
   const rememberedUser = rememberedLogin?.user || {
     email: rememberedLogin?.email,
     name: rememberedLogin?.email,
@@ -742,7 +742,7 @@ const AuthPage = () => {
           <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_18%_14%,rgba(37,99,235,0.08),transparent_28%),radial-gradient(circle_at_80%_18%,rgba(124,58,237,0.08),transparent_24%),linear-gradient(135deg,#FFFFFF_0%,#F7FAFF_54%,#FBF8FF_100%)]" />
 
           <header className="flex flex-wrap items-center justify-between gap-5 py-2">
-            <img src={pirnavLogo} alt="CureCode" className="h-10 w-auto object-contain sm:h-11" />
+            <img src={pirnavLogo} alt="PLUXCODE" className="h-10 w-auto object-contain sm:h-11" />
             <nav className="hidden items-center gap-8 text-[13px] font-extrabold text-[#080B2F] lg:flex xl:gap-10">
               {navItems.map((item) => {
                 const isActive = activeSection === item.sectionId;
@@ -780,7 +780,7 @@ const AuthPage = () => {
                     Ship <span className="bg-[linear-gradient(100deg,#0A6BFF,#8A2BFF)] bg-clip-text text-transparent">faster.</span>
                   </h1>
                   <p className="mt-7 max-w-[660px] text-[clamp(1rem,1.35vw,1.25rem)] font-semibold leading-8 text-[#55618A]">
-                    CureCode is the all-in-one engineering collaboration platform to
+                    PLUXCODE is the all-in-one engineering collaboration platform to
                     plan, build, track and deliver bug-free software.
                   </p>
                 </div>
@@ -964,7 +964,7 @@ const AuthPage = () => {
               <section className="min-w-0 animate-in fade-in duration-300 rounded-[10px] border border-[#DDE3F2] bg-white p-8 shadow-[0_16px_42px_-34px_rgba(8,11,47,0.42)]">
                 <p className="text-sm font-extrabold uppercase tracking-[0.14em] text-[#6D28D9]">Contact Sales</p>
                 <h2 className="mt-3 max-w-[760px] text-[clamp(2rem,3.2vw,3.75rem)] font-extrabold leading-tight text-[#080B2F]">
-                  Plan the right CureCode workspace
+                  Plan the right PLUXCODE workspace
                 </h2>
                 <p className="mt-5 max-w-[680px] text-base font-semibold leading-7 text-[#667196]">
                   Talk through pricing, onboarding, and controls for your team size.

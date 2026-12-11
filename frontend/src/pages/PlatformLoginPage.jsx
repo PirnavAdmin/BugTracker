@@ -52,12 +52,12 @@ const PlatformLoginPage = () => {
             <div className="flex items-center gap-3">
               <img src="/icons/icon-192x192.png?v=20260727-3" alt="" className="h-14 w-14 rounded-2xl shadow-sm" />
               <div>
-                <p className="text-3xl font-bold tracking-normal text-slate-950">CureCode</p>
+                <p className="text-3xl font-bold tracking-normal text-slate-950">PLUXCODE</p>
                 <p className="text-sm font-semibold text-blue-700">SaaS Platform Administration</p>
               </div>
             </div>
             <h1 className="mt-10 max-w-lg text-4xl font-bold tracking-normal text-slate-950">
-              Platform control for CureCode operations.
+              Platform control for PLUXCODE operations.
             </h1>
             <div className="mt-8 grid max-w-lg gap-3 sm:grid-cols-2">
               {["Companies", "Subscriptions", "AI Usage", "Storage"].map((item) => (

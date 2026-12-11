@@ -79,7 +79,7 @@ const OAuthCallbackPage = () => {
           {error ? "Sign-in could not be completed" : "Securing your sign-in"}
         </h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          {error || "Please wait while we finish signing you in to CureCode."}
+          {error || "Please wait while we finish signing you in to PLUXCODE."}
         </p>
         {error && (
           <div className="mt-5 space-y-4">
