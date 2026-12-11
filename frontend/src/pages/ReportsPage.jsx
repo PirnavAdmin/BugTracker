@@ -6869,7 +6869,7 @@ const JiraReportsDashboard = () => {
         {/* ======================================================== */}
         <div className="hidden print:flex items-center justify-between border-t border-slate-300 pt-2.5 mt-6 text-[9px] text-slate-500">
           <span>Confidential — CureCode Enterprise Analytics</span>
-          <span>https://curecode.pirnav.com/reports</span>
+          <span>https://pluxcode.com/reports</span>
           <span>Generated Automatically</span>
         </div>
       </div>

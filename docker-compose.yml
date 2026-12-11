@@ -65,8 +65,8 @@ services:
       EMAIL_SECURE: ${EMAIL_SECURE:-true}
       EMAIL_FROM: ${EMAIL_FROM:-Pirnav Support <no-reply@example.com>}
 
-      APP_URL: ${APP_URL:-https://curecode.pirnav.com}
-      FRONTEND_URL: ${FRONTEND_URL:-https://curecode.pirnav.com,https://www.curecode.pirnav.com}
+      APP_URL: ${APP_URL:-https://pluxcode.com}
+      FRONTEND_URL: ${FRONTEND_URL:-https://pluxcode.com,https://www.pluxcode.com}
       OAUTH_CALLBACK_BASE_URL: ${OAUTH_CALLBACK_BASE_URL:-}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
@@ -149,7 +149,7 @@ services:
 
     command: >
       -n
-      --realm=curecode.pirnav.com
+      --realm=pluxcode.com
       --listening-ip=${TURN_LISTENING_IP:-172.31.6.195}
       --relay-ip=${TURN_RELAY_IP:-172.31.6.195}
       --external-ip=${TURN_EXTERNAL_IP:-3.109.251.146}/${TURN_RELAY_IP:-172.31.6.195}
