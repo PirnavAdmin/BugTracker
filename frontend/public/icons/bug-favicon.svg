@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
-  <title id="title">CureCode bug sticker</title>
+  <title id="title">PLUXCODE bug sticker</title>
   <defs>
     <linearGradient id="brand" x1="24" y1="26" x2="105" y2="104" gradientUnits="userSpaceOnUse">
       <stop stop-color="#11c5d8" />
@@ -26,7 +26,7 @@
     </g>
     <path d="M43 42c4-8 12-12 21-12s17 4 21 12c10 4 17 13 17 25v16c0 16-14 27-38 27S26 99 26 83V67c0-12 7-21 17-25Z" fill="url(#brand)" stroke="#fff" stroke-width="13" />
     <path d="M43 42c4-8 12-12 21-12s17 4 21 12c10 4 17 13 17 25v16c0 16-14 27-38 27S26 99 26 83V67c0-12 7-21 17-25Z" fill="url(#brand)" />
-    <!-- Plus-shaped negative space matches the CureCode mark. -->
+    <!-- Plus-shaped negative space matches the PLUXCODE mark. -->
     <path d="M58 48h12v13h13v13H70v15H58V74H45V61h13z" fill="#fff" />
   </g>
 </svg>

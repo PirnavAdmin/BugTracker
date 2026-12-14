@@ -1283,8 +1283,8 @@
   }
 }
 
-/* Keep the CureCode mark prominent and aligned in the dedicated auth header. */
-main > header > a > img[alt="CureCode"] {
+/* Keep the PLUXCODE mark prominent and aligned in the dedicated auth header. */
+main > header > a > img[alt="PLUXCODE"] {
   display: block;
   height: clamp(3rem, 4vw, 3.75rem);
   max-width: min(12.5rem, 46vw);
@@ -1854,7 +1854,7 @@ html.dark:not([data-theme="light"]) body {
 }
 
 /* High-contrast brand logo tagline in dark mode */
-:is(.dark, [data-theme="dark"], .app-theme-root[data-theme="dark"]):not([data-theme-lock="light"]):not(.public-theme-lock):not(.auth-theme-lock) img[alt*="CureCode"] {
+:is(.dark, [data-theme="dark"], .app-theme-root[data-theme="dark"]):not([data-theme-lock="light"]):not(.public-theme-lock):not(.auth-theme-lock) img[alt*="PLUXCODE"] {
   filter: brightness(1.75) contrast(1.15) drop-shadow(0 0 1px rgba(255, 255, 255, 0.45));
 }
 
@@ -2270,7 +2270,7 @@ html.dark:not([data-theme="light"]) body {
   }
 }
 
-/* Animated roaming CureCode bug on login landing page */
+/* Animated roaming PLUXCODE bug on login landing page */
 .cc-roam {
   position: absolute;
   z-index: 0;

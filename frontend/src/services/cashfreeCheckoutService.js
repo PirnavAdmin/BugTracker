@@ -10,7 +10,7 @@ export const CASHFREE_RETURN_MESSAGES = Object.freeze({
   CANCELLED: "Cashfree subscription has been cancelled.",
 });
 export const CASHFREE_BILLING_PHONE_REQUIRED_MESSAGE =
-  "Please ask your CureCode platform administrator to add a billing contact phone number for your company before continuing with Cashfree.";
+  "Please ask your PLUXCODE platform administrator to add a billing contact phone number for your company before continuing with Cashfree.";
 
 const checkoutError = (stage, backendCode) =>
   Object.assign(new Error("Cashfree checkout could not be started"), {
@@ -112,7 +112,7 @@ export const getCashfreeCheckoutErrorMessage = (error) => {
   }
 
   if (error?.backendCode === "CASHFREE_PROVIDER_AUTHENTICATION_FAILED") {
-    return "Payment service is temporarily unavailable. Please contact CureCode support.";
+    return "Payment service is temporarily unavailable. Please contact PLUXCODE support.";
   }
 
   if (

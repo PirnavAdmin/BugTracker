@@ -236,7 +236,7 @@ const PlatformDashboardPage = () => {
           <div className="flex items-center gap-3 px-2">
             <img src="/icons/icon-192x192.png?v=20260727-3" alt="" className="h-10 w-10 rounded-xl" />
             <div>
-              <p className="text-lg font-bold tracking-normal">CureCode</p>
+              <p className="text-lg font-bold tracking-normal">PLUXCODE</p>
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-700">Platform</p>
             </div>
           </div>
@@ -267,7 +267,7 @@ const PlatformDashboardPage = () => {
           <header className="flex flex-col gap-4 border-b border-slate-200 bg-white px-5 py-4 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-700">
-                CureCode Platform
+                PLUXCODE Platform
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-normal">{pageTitle}</h1>
               <p className="mt-1 text-sm text-slate-500">

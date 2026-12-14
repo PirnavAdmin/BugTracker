@@ -109,8 +109,8 @@ const RegisterPage = () => {
       <div className="cc-register-glow cc-register-glow-right" aria-hidden="true" />
 
       <header className="cc-register-header">
-        <Link to="/" aria-label="CureCode home" className="cc-register-brand">
-          <img src={pirnavLogo} alt="CureCode" />
+        <Link to="/" aria-label="PLUXCODE home" className="cc-register-brand">
+          <img src={pirnavLogo} alt="PLUXCODE" />
         </Link>
         <div className="cc-register-trust">
           <ShieldCheck size={16} aria-hidden="true" />
@@ -126,7 +126,7 @@ const RegisterPage = () => {
               One workspace for your team
             </p>
             <h1 id="register-heading">
-              Join CureCode
+              Join PLUXCODE
               <span>Build. Collaborate. Grow.</span>
             </h1>
             <p className="cc-register-intro-description">
@@ -172,7 +172,7 @@ const RegisterPage = () => {
             </span>
             <div>
               <h2 id="register-card-title">Create your account</h2>
-              <p>Get started with CureCode</p>
+              <p>Get started with PLUXCODE</p>
             </div>
           </div>
 

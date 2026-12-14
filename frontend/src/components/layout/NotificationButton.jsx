@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck, Loader2, Trash2 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   fetchNotifications,
   fetchUnreadNotificationCount,
@@ -90,6 +90,7 @@ const resolveNotificationTarget = (notification, user) => {
 
 const NotificationButton = ({ user }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const containerRef = useRef(null);
   const [isOpen, setIsOpen] = useState(false);
@@ -191,7 +192,10 @@ const NotificationButton = ({ user }) => {
     const target = resolveNotificationTarget(normalizedNotification, user);
 
     if (target) {
-      navigate(target);
+      const returnParams = new URLSearchParams(location.search);
+      returnParams.delete("bug");
+      const returnTo = `${location.pathname}${returnParams.toString() ? `?${returnParams}` : ""}`;
+      navigate(target, { state: { notificationReturnTo: returnTo } });
     }
   };
 

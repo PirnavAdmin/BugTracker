@@ -4,6 +4,7 @@ import Select from "react-select";
 import {
   ArrowLeft,
   CalendarDays,
+  Pencil,
   Plus,
   ShieldCheck,
   Trash2,
@@ -15,6 +16,7 @@ import {
   fetchTeam,
   fetchWorkspaceUsers,
   removeTeamMember,
+  updateTeam,
 } from "@/lib/api";
 import {
   buildMemberOption,
@@ -26,6 +28,16 @@ import EmptyState from "@/components/shared/EmptyState";
 import UserAvatar from "@/components/shared/UserAvatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Card,
   CardContent,
@@ -37,6 +49,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
 import { formatDate } from "@/lib/utils";
 import { getWorkspaceScope } from "@/lib/workspace";
+import { hasAdminPanelAccess } from "@/lib/roles";
 
 const filterMemberOption = (option, inputValue = "") => {
   const term = String(inputValue).trim().toLowerCase();
@@ -54,8 +67,11 @@ const TeamDetailsPage = () => {
   const { id } = useParams();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const canManageTeams = hasAdminPanelAccess(user?.role);
   const workspaceScope = getWorkspaceScope(user);
   const [selectedUserId, setSelectedUserId] = useState("");
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [teamDraft, setTeamDraft] = useState({ name: "", description: "" });
 
   const {
     data: team,
@@ -88,6 +104,15 @@ const TeamDetailsPage = () => {
     mutationFn: removeTeamMember,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["teams"] });
+    },
+  });
+
+  const updateTeamMutation = useMutation({
+    mutationFn: updateTeam,
+    onSuccess: (updatedTeam) => {
+      queryClient.setQueryData(["teams", "detail", id], updatedTeam);
+      queryClient.invalidateQueries({ queryKey: ["teams"] });
+      setIsEditDialogOpen(false);
     },
   });
 
@@ -150,9 +175,30 @@ const TeamDetailsPage = () => {
           <div className="relative space-y-5">
             <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
               <div className="max-w-3xl">
-                <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
-                  {team.name}
-                </h1>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-3xl font-semibold tracking-tight text-slate-950 dark:text-slate-100">
+                    {team.name}
+                  </h1>
+                  {canManageTeams ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Edit team name and description"
+                      title="Edit team name and description"
+                      onClick={() => {
+                        setTeamDraft({
+                          name: team.name || "",
+                          description: team.description || "",
+                        });
+                        updateTeamMutation.reset();
+                        setIsEditDialogOpen(true);
+                      }}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                  ) : null}
+                </div>
                 <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-400">
                   {team.description || "No description has been added for this team yet."}
                 </p>
@@ -353,6 +399,57 @@ const TeamDetailsPage = () => {
           </CardContent>
         </Card>
       </section>
+
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Edit team</DialogTitle>
+            <DialogDescription>Update this team’s name and description.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <label className="block space-y-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+              Team name
+              <Input
+                autoFocus
+                maxLength={100}
+                value={teamDraft.name}
+                onChange={(event) => setTeamDraft((draft) => ({ ...draft, name: event.target.value }))}
+                placeholder="Enter team name"
+              />
+            </label>
+            <label className="block space-y-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+              Description
+              <Textarea
+                maxLength={500}
+                value={teamDraft.description}
+                onChange={(event) => setTeamDraft((draft) => ({ ...draft, description: event.target.value }))}
+                placeholder="Add a team description"
+              />
+            </label>
+            {updateTeamMutation.isError ? (
+              <p role="alert" className="text-sm text-rose-600">
+                {updateTeamMutation.error?.response?.data?.message || "Unable to update this team."}
+              </p>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={updateTeamMutation.isPending || teamDraft.name.trim().length < 2}
+              onClick={() => updateTeamMutation.mutate({
+                teamId: id,
+                name: teamDraft.name,
+                description: teamDraft.description,
+              })}
+            >
+              {updateTeamMutation.isPending ? "Saving..." : "Save changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -533,6 +533,11 @@ export const createTeam = async (payload) => {
   return response.data;
 };
 
+export const updateTeam = async ({ teamId, ...payload }) => {
+  const response = await api.put(`/teams/${teamId}`, payload);
+  return response.data;
+};
+
 export const deleteTeam = async (teamId) => {
   const response = await api.delete(`/teams/${teamId}`);
   return response.data;

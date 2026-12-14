@@ -80,7 +80,7 @@ export default function CompanyCheckoutPage() {
     return (
       <main className="grid min-h-screen place-items-center bg-slate-50 p-6">
         <div className="rounded-2xl border bg-white p-8 text-center shadow-sm">
-          <p className="font-semibold text-slate-700">Please select a paid CureCode plan.</p>
+          <p className="font-semibold text-slate-700">Please select a paid PLUXCODE plan.</p>
           <Button asChild className="mt-5"><Link to="/pricing">View pricing</Link></Button>
         </div>
       </main>
@@ -97,7 +97,7 @@ export default function CompanyCheckoutPage() {
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_top_left,rgba(124,58,237,.14),transparent_32%),linear-gradient(180deg,#f8fafc,#eef2ff)] px-4 py-6 text-slate-950 sm:px-6">
       <header className="mx-auto flex max-w-6xl items-center justify-between">
-        <Link to="/"><img src={pirnavLogo} alt="CureCode" className="h-11 w-auto" /></Link>
+        <Link to="/"><img src={pirnavLogo} alt="PLUXCODE" className="h-11 w-auto" /></Link>
         <Link to="/pricing" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-violet-700">
           <ArrowLeft className="h-4 w-4" /> Pricing
         </Link>

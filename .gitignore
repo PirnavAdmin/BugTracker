@@ -4,7 +4,6 @@ frontend/dist
 .vscode
 .vs/
 .vs
-.env
 .jenkins.env
 .env.local
 .env.*.local

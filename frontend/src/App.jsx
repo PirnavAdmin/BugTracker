@@ -38,6 +38,7 @@ const DeveloperSettingsPage = lazy(() => import("@/pages/DeveloperSettingsPage")
 const TesterDashboardPage = lazy(() => import("@/pages/TesterDashboardPage"));
 const TesterBugsPage = lazy(() => import("@/pages/TesterBugsPage"));
 const ProjectsPage = lazy(() => import("@/pages/ProjectsPage"));
+const AssignedProjectsPage = lazy(() => import("@/pages/AssignedProjectsPage"));
 const BacklogPage = lazy(() => import("@/pages/BacklogPage"));
 const ChatPage = lazy(() => import("@/pages/ChatPage"));
 const IssuesPage = lazy(() => import("@/pages/IssuesPage"));
@@ -68,7 +69,7 @@ const PublicRouteFallback = () => (
         alt=""
         className="h-24 w-24 rounded-3xl shadow-[0_20px_55px_rgba(0,0,0,0.35),0_0_36px_rgba(193,38,255,0.24)]"
       />
-      <p className="text-sm font-bold">Loading CureCode</p>
+      <p className="text-sm font-bold">Loading PLUXCODE</p>
     </div>
   </main>
 );
@@ -237,6 +238,16 @@ const BugsRoute = () => {
   }
 
   return <TesterBugsPage />;
+};
+
+const ProjectsRoute = () => {
+  const { user } = useAuth();
+
+  return user?.role === ROLE_DEVELOPER || user?.role === ROLE_TESTER ? (
+    <AssignedProjectsPage />
+  ) : (
+    <ProjectsPage />
+  );
 };
 
 const TasksRoute = () => {
@@ -501,8 +512,8 @@ const App = () => {
       <Route
         path="/projects"
         element={
-          <ProtectedRoute roles={ADMIN_PANEL_ROLES}>
-            <ProjectsPage />
+          <ProtectedRoute roles={[...ADMIN_PANEL_ROLES, ROLE_DEVELOPER, ROLE_TESTER]} screenId="projects">
+            <ProjectsRoute />
           </ProtectedRoute>
         }
       />

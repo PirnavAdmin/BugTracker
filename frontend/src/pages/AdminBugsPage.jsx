@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Bug,
@@ -850,6 +850,8 @@ const AdminBugsPage = () => {
     user?.workspaceId || user?.activeWorkspaceId || "",
   ]);
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const searchParamString = searchParams.toString();
   const [toast, setToast] = useState(null);
   const initialStatusQuery = normalizeStatusQueryValue(searchParams.get("status"));
@@ -2874,10 +2876,15 @@ const AdminBugsPage = () => {
           if (!open) {
             setSelectedBug(null);
 
+            if (location.state?.notificationReturnTo) {
+              navigate(location.state.notificationReturnTo, { replace: true, state: null });
+              return;
+            }
+
             if (searchParams.get("bug")) {
               const nextParams = new URLSearchParams(searchParams);
               nextParams.delete("bug");
-              setSearchParams(nextParams, { replace: true });
+              setSearchParams(nextParams, { replace: true, state: null });
             }
           }
         }}

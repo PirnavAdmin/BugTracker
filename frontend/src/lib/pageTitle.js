@@ -49,13 +49,13 @@ export const getPageTitle = (pathname) => {
   if (route) {
     const [, title] = route;
     if (title) {
-      return `CureCode | ${title}`;
+      return `PLUXCODE | ${title}`;
     }
 
     const platformModule = pathname.match(route[0])?.[1];
-    return `CureCode | Platform ${formatRouteName(platformModule || "Dashboard")}`;
+    return `PLUXCODE | Platform ${formatRouteName(platformModule || "Dashboard")}`;
   }
 
   const page = pathname.split("/").filter(Boolean).pop();
-  return `CureCode | ${formatRouteName(page || "Home")}`;
+  return `PLUXCODE | ${formatRouteName(page || "Home")}`;
 };

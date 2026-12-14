@@ -192,7 +192,7 @@ const Navbar = () => {
           >
             <img
               src={pirnavLogo}
-              alt="CureCode logo"
+              alt="PLUXCODE logo"
               className="h-auto max-h-[72px] w-auto max-w-[300px] object-contain sm:max-h-[84px] sm:max-w-[360px] dark:[filter:brightness(1.75)_contrast(1.15)_drop-shadow(0_0_1px_rgba(255,255,255,0.45))]"
             />
           </NavLink>
@@ -267,7 +267,7 @@ const Navbar = () => {
               <div className="flex items-center justify-between border-b border-slate-200 px-4 py-4 sm:px-5 sm:py-5">
                 <img
                   src={pirnavLogo}
-                  alt="CureCode logo"
+                  alt="PLUXCODE logo"
                   className="h-auto max-h-10 w-auto max-w-[152px] object-contain dark:[filter:brightness(1.75)_contrast(1.15)_drop-shadow(0_0_1px_rgba(255,255,255,0.45))]"
                 />
                 <Button

@@ -4,7 +4,7 @@ This document summarizes the technology used in this project, how the frontend a
 
 ## Project Summary
 
-This repository is a full-stack bug tracking and project management application named CureCode. It provides Jira-like workflows for projects, teams, issues, bugs, tasks, stories, sprints, reports, chat, notifications, Git webhook activity, and workspace settings.
+This repository is a full-stack bug tracking and project management application named PLUXCODE. It provides Jira-like workflows for projects, teams, issues, bugs, tasks, stories, sprints, reports, chat, notifications, Git webhook activity, and workspace settings.
 
 The repository is organized as a monorepo:
 
@@ -47,7 +47,7 @@ Main technologies:
 
 ## AI Features and AWS Bedrock
 
-CureCode's AI features use Amazon Bedrock through the AWS SDK for JavaScript v3 (`@aws-sdk/client-bedrock-runtime`). The backend uses the Bedrock Runtime Converse API and defaults to region `ap-south-1` and model ID `global.amazon.nova-2-lite-v1:0`. Override these with `BEDROCK_REGION` and `BEDROCK_MODEL_ID`. The AWS SDK's default credential provider chain supplies credentials; configure an IAM role or standard AWS credentials in the backend runtime. Never put AWS credentials in frontend variables or commit them to Git.
+PLUXCODE's AI features use Amazon Bedrock through the AWS SDK for JavaScript v3 (`@aws-sdk/client-bedrock-runtime`). The backend uses the Bedrock Runtime Converse API and defaults to region `ap-south-1` and model ID `global.amazon.nova-2-lite-v1:0`. Override these with `BEDROCK_REGION` and `BEDROCK_MODEL_ID`. The AWS SDK's default credential provider chain supplies credentials; configure an IAM role or standard AWS credentials in the backend runtime. Never put AWS credentials in frontend variables or commit them to Git.
 
 The current AI workflows include:
 

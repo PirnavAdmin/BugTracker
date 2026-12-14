@@ -1,7 +1,7 @@
 {
-  "name": "CureCode - Where code gets cured",
-  "short_name": "CureCode",
-  "description": "CureCode - Where code gets cured.",
+  "name": "PLUXCODE - Where code gets cured",
+  "short_name": "PLUXCODE",
+  "description": "PLUXCODE - Where code gets cured.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import UserAvatar from "@/components/shared/UserAvatar";
 import ToastNotice from "@/components/shared/ToastNotice";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { uploadProfileAvatar } from "@/lib/api";
+import { fetchProjects, uploadProfileAvatar } from "@/lib/api";
 import { readStoredSession } from "@/lib/session";
 import { formatDate } from "@/lib/utils";
+import { isUserAssignedToProject, resolveUserId } from "@/lib/project-teams";
 import {
-  Mail,
   Briefcase,
   Users,
   Shield,
@@ -18,6 +18,7 @@ import {
   Download,
   FileText,
   Camera,
+  FolderKanban,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -28,6 +29,12 @@ const ProfilePage = () => {
   const [uploadError, setUploadError] = useState("");
   const [toast, setToast] = useState(null);
   const fileInputRef = useRef(null);
+  const userId = resolveUserId(user);
+  const { data: projects = [], isLoading: isProjectsLoading } = useQuery({
+    queryKey: ["projects", "profile", userId],
+    queryFn: fetchProjects,
+    enabled: Boolean(userId),
+  });
 
   useEffect(() => {
     if (!toast?.id) {
@@ -66,7 +73,7 @@ const ProfilePage = () => {
         type: "warning",
         title: "APK unavailable",
         message:
-          "CureCode.apk is not available right now. Please upload the APK to frontend/public/downloads and redeploy.",
+          "The Android app package is not available right now. Please upload the APK to frontend/public/downloads and redeploy.",
       });
     }
   };
@@ -117,6 +124,12 @@ const ProfilePage = () => {
   const teamNames = Array.isArray(user.teams)
     ? user.teams.map((team) => team?.name).filter(Boolean)
     : [];
+  const projectNames = Array.isArray(projects)
+    ? projects
+        .filter((project) => isUserAssignedToProject(project, userId))
+        .map((project) => project?.name)
+        .filter(Boolean)
+    : [];
 
   const handleAvatarChange = (event) => {
     const file = event.target.files?.[0];
@@ -131,9 +144,13 @@ const ProfilePage = () => {
 
   const infoCards = [
     {
-      icon: Mail,
-      label: "Email",
-      value: user.email,
+      icon: FolderKanban,
+      label: "Projects",
+      value: isProjectsLoading
+        ? "Loading..."
+        : projectNames.length
+          ? projectNames.join(", ")
+          : "No projects assigned",
       color: "blue",
     },
     {
