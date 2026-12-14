@@ -5,6 +5,7 @@ const {
   getTeams,
   getTeamById,
   createTeam,
+  updateTeam,
   addTeamMember,
   removeTeamMember,
   deleteTeam,
@@ -17,6 +18,7 @@ const router = express.Router();
 router.get("/", protect, getTeams);
 router.post("/", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), createTeam);
 router.get("/:id", protect, getTeamById);
+router.put("/:id", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), updateTeam);
 router.post("/:id/members", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), addTeamMember);
 router.delete("/:id/members/:userId", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), removeTeamMember);
 router.delete("/:id", protect, tenantCacheInvalidation(TEAM_CACHE_RESOURCES), deleteTeam);

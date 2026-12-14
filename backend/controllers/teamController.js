@@ -182,6 +182,54 @@ const createTeam = asyncHandler(async (req, res) => {
   res.status(201).json(await loadSerializedTeam(team._id, req.user));
 });
 
+const updateTeam = asyncHandler(async (req, res) => {
+  requireAdmin(req, res);
+
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    res.status(400);
+    throw new Error("Invalid team id");
+  }
+
+  const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+  const description =
+    typeof req.body.description === "string" ? req.body.description.trim() : "";
+
+  if (name.length < 2) {
+    res.status(400);
+    throw new Error("Team name must be at least 2 characters long");
+  }
+
+  const workspaceId = normalizeWorkspaceId(req.user.workspaceId);
+  const team = await Team.findOne(buildTeamFilter({
+    _id: req.params.id,
+    workspaceId,
+  }, req.user));
+
+  if (!team) {
+    res.status(404);
+    throw new Error("Team not found");
+  }
+
+  const duplicateTeam = await Team.findOne(buildTeamFilter({
+    _id: { $ne: team._id },
+    name,
+    workspaceId,
+  }, req.user))
+    .select("_id")
+    .lean();
+
+  if (duplicateTeam) {
+    res.status(409);
+    throw new Error("A team with this name already exists in the workspace");
+  }
+
+  team.name = name;
+  team.description = description;
+  await team.save();
+
+  res.status(200).json(await loadSerializedTeam(team._id, req.user));
+});
+
 const addTeamMember = asyncHandler(async (req, res) => {
   requireAdmin(req, res);
 
@@ -389,6 +437,7 @@ module.exports = {
   getTeams,
   getTeamById,
   createTeam,
+  updateTeam,
   addTeamMember,
   removeTeamMember,
   deleteTeam,
