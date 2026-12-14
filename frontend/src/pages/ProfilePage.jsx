@@ -10,7 +10,6 @@ import { readStoredSession } from "@/lib/session";
 import { formatDate } from "@/lib/utils";
 import { isUserAssignedToProject, resolveUserId } from "@/lib/project-teams";
 import {
-  Mail,
   Briefcase,
   Users,
   Shield,
@@ -145,9 +144,13 @@ const ProfilePage = () => {
 
   const infoCards = [
     {
-      icon: Mail,
-      label: "Email",
-      value: user.email,
+      icon: FolderKanban,
+      label: "Projects",
+      value: isProjectsLoading
+        ? "Loading..."
+        : projectNames.length
+          ? projectNames.join(", ")
+          : "No projects assigned",
       color: "blue",
     },
     {
@@ -161,16 +164,6 @@ const ProfilePage = () => {
       label: "Teams",
       value: teamNames.length ? teamNames.join(", ") : "No teams assigned",
       color: "green",
-    },
-    {
-      icon: FolderKanban,
-      label: "Projects",
-      value: isProjectsLoading
-        ? "Loading..."
-        : projectNames.length
-          ? projectNames.join(", ")
-          : "No projects assigned",
-      color: "blue",
     },
     {
       icon: Calendar,
