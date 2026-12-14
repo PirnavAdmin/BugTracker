@@ -1543,7 +1543,20 @@ const ProjectsPage = () => {
 
   useEffect(() => {
     setProjectDetailView("overview");
-    setProjectPanelView(routeProjectId ? "ai-assist" : "details");
+    const params = new URLSearchParams(location.search);
+    const requestedProjectId =
+      params.get("projectId") || location.state?.selectedProjectId || "";
+    const requestedView =
+      params.get("view") || location.state?.projectPanelView || "";
+    const shouldRestoreGitActivity =
+      requestedProjectId === selectedProject?._id && requestedView === "git-activity";
+    setProjectPanelView(
+      routeProjectId
+        ? "ai-assist"
+        : shouldRestoreGitActivity
+          ? "git-activity"
+          : "details"
+    );
     setSettingsTeamId("");
     setSettingsError("");
     setGitConfigError("");
@@ -1551,7 +1564,13 @@ const ProjectsPage = () => {
     setGitSyncResult(null);
     setSelectedProjectDeleteConfirmation("");
     setIsSelectedProjectDeleteOpen(false);
-  }, [routeProjectId, selectedProject?._id]);
+  }, [
+    location.search,
+    location.state?.projectPanelView,
+    location.state?.selectedProjectId,
+    routeProjectId,
+    selectedProject?._id,
+  ]);
 
   useEffect(() => {
     if (!selectedProject) {

@@ -2079,6 +2079,8 @@ const DashboardPage = () => {
   const queryClient = useQueryClient();
   const [deliveryProjectId, setDeliveryProjectId] = useState("all");
   const [deliverySort, setDeliverySort] = useState("health-asc");
+  const [teamTaskPageSize, setTeamTaskPageSize] = useState(10);
+  const [teamTaskPage, setTeamTaskPage] = useState(1);
   const { user } = useAuth();
   const analytics = useAnalytics();
   const chatConversations = useChatStore((state) => state.conversations);
@@ -2684,6 +2686,20 @@ const DashboardPage = () => {
   const teamTaskRows = useMemo(() => {
     const rowsByTeam = new Map();
 
+    allTeams.forEach((team) => {
+      const teamId = getEntityId(team);
+      if (!teamId) return;
+      rowsByTeam.set(teamId, {
+        teamId,
+        name: team.name || team.teamName || "Unnamed team",
+        total: 0,
+        open: 0,
+        inProgress: 0,
+        done: 0,
+        overdue: 0,
+      });
+    });
+
     taskIssues.forEach((issue) => {
       const teamId = resolveIssueTeamId(issue);
       const rowKey = teamId || "unassigned";
@@ -2712,9 +2728,17 @@ const DashboardPage = () => {
       (left, right) =>
         right.overdue - left.overdue ||
         right.open + right.inProgress - (left.open + left.inProgress) ||
-        right.total - left.total
+        right.total - left.total ||
+        left.name.localeCompare(right.name)
     );
-  }, [taskIssues]);
+  }, [allTeams, taskIssues]);
+  const teamTaskPageCount = Math.max(1, Math.ceil(teamTaskRows.length / teamTaskPageSize));
+  const visibleTeamTaskPage = Math.min(teamTaskPage, teamTaskPageCount);
+  const teamTaskStartIndex = (visibleTeamTaskPage - 1) * teamTaskPageSize;
+  const visibleTeamTaskRows = teamTaskRows.slice(
+    teamTaskStartIndex,
+    teamTaskStartIndex + teamTaskPageSize
+  );
   const qaBugRiskMetrics = useMemo(
     () => [
       {
@@ -3140,24 +3164,60 @@ const DashboardPage = () => {
         >
           {teamTaskRows.length ? (
             <div className="space-y-2">
-              {teamTaskRows.slice(0, 6).map((row) => (
+              {visibleTeamTaskRows.map((row) => (
                 <TeamTaskWorkloadCard
                   key={row.teamId || row.name}
                   row={row}
                   onOpen={navigateToIssues}
                 />
               ))}
-              {teamTaskRows.length > 6 ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="group h-8 w-full justify-between rounded-2xl bg-white/68 text-xs font-medium"
-                  onClick={() => navigate("/teams")}
-                >
-                  View All Teams
-                  <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
-                </Button>
-              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+                <p className="text-xs font-medium text-slate-500">
+                  Showing {teamTaskRows.length ? teamTaskStartIndex + 1 : 0}-
+                  {Math.min(teamTaskStartIndex + teamTaskPageSize, teamTaskRows.length)} of {teamTaskRows.length} teams
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                    <span>Rows</span>
+                    <select
+                      aria-label="Teams per page"
+                      className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-500/20"
+                      value={teamTaskPageSize}
+                      onChange={(event) => {
+                        setTeamTaskPageSize(Number(event.target.value));
+                        setTeamTaskPage(1);
+                      }}
+                    >
+                      {[5, 10, 30, 50, 100].map((size) => (
+                        <option key={size} value={size}>{size}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 rounded-lg px-2 text-xs"
+                    disabled={visibleTeamTaskPage <= 1}
+                    onClick={() => setTeamTaskPage(visibleTeamTaskPage - 1)}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Previous
+                  </Button>
+                  <span className="text-xs font-medium text-slate-500">
+                    {visibleTeamTaskPage} / {teamTaskPageCount}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 rounded-lg px-2 text-xs"
+                    disabled={visibleTeamTaskPage >= teamTaskPageCount}
+                    onClick={() => setTeamTaskPage(visibleTeamTaskPage + 1)}
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
             </div>
           ) : (
             <AnalyticsEmptyState
