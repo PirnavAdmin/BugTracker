@@ -392,6 +392,12 @@ const ProjectDeliveryOverview = ({
   onOpen,
 }) => {
   const shouldReduceMotion = useReducedMotion();
+  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(1);
+  const pageCount = Math.max(1, Math.ceil(projects.length / pageSize));
+  const visiblePage = Math.min(page, pageCount);
+  const startIndex = (visiblePage - 1) * pageSize;
+  const visibleProjects = projects.slice(startIndex, startIndex + pageSize);
 
   return (
     <AnalyticsPanel
@@ -405,7 +411,10 @@ const ProjectDeliveryOverview = ({
           </Badge>
           <select
             value={selectedProjectId}
-            onChange={(event) => onProjectChange?.(event.target.value)}
+            onChange={(event) => {
+              onProjectChange?.(event.target.value);
+              setPage(1);
+            }}
             className="h-8 max-w-[150px] rounded-full border border-white/70 bg-white/78 px-3 text-xs font-medium text-slate-700 shadow-sm outline-none transition focus:border-blue-200 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
             aria-label="Filter project delivery overview"
           >
@@ -418,7 +427,10 @@ const ProjectDeliveryOverview = ({
           </select>
           <select
             value={sortBy}
-            onChange={(event) => onSortChange?.(event.target.value)}
+            onChange={(event) => {
+              onSortChange?.(event.target.value);
+              setPage(1);
+            }}
             className="h-8 max-w-[118px] rounded-full border border-white/70 bg-white/78 px-3 text-xs font-medium text-slate-700 shadow-sm outline-none transition focus:border-blue-200 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
             aria-label="Sort project delivery overview"
           >
@@ -427,6 +439,22 @@ const ProjectDeliveryOverview = ({
             <option value="bugs-desc">Total Bugs</option>
             <option value="qa-desc">QA</option>
           </select>
+          <label className="flex h-8 items-center gap-1.5 rounded-full border border-white/70 bg-white/78 px-3 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+            <span>Rows</span>
+            <select
+              aria-label="Projects per page"
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(Number(event.target.value));
+                setPage(1);
+              }}
+              className="bg-transparent text-xs text-slate-700 outline-none dark:text-slate-200"
+            >
+              {[5, 10, 30, 50].map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </label>
         </div>
       }
     >
@@ -441,7 +469,7 @@ const ProjectDeliveryOverview = ({
             <span>Health</span>
           </div>
 
-          {projects.map((project, index) => {
+          {visibleProjects.map((project, index) => {
             const health = projectHealthMeta[project.healthState] || projectHealthMeta.attention;
             const HealthIcon = health.Icon;
 
@@ -508,6 +536,37 @@ const ProjectDeliveryOverview = ({
               </motion.button>
             );
           })}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+            <p className="text-xs font-medium text-slate-500">
+              Showing {projects.length ? startIndex + 1 : 0}-
+              {Math.min(startIndex + pageSize, projects.length)} of {projects.length} projects
+            </p>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-8 rounded-lg px-2 text-xs"
+                disabled={visiblePage <= 1}
+                onClick={() => setPage(visiblePage - 1)}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Previous
+              </Button>
+              <span className="text-xs font-medium text-slate-500">
+                {visiblePage} / {pageCount}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-8 rounded-lg px-2 text-xs"
+                disabled={visiblePage >= pageCount}
+                onClick={() => setPage(visiblePage + 1)}
+              >
+                Next
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
         </div>
       ) : (
         <AnalyticsEmptyState
@@ -2566,8 +2625,7 @@ const DashboardPage = () => {
         }
 
         return left.health - right.health || right.open - left.open || left.name.localeCompare(right.name);
-      })
-      .slice(0, 6);
+      });
   }, [allProjects, bugs, deliveryProjectId, deliverySort]);
   const bugContributorRows = useMemo(() => {
     const buildContributorRows = (bugList) => {

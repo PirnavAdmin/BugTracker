@@ -62,6 +62,10 @@ const PROJECT_COLOR_PALETTE = [
 ];
 
 const resolveProjectSelection = (defaultProjectId, projects = []) => {
+  if (String(defaultProjectId || "").toLowerCase() === "all") {
+    return "";
+  }
+
   if (
     defaultProjectId &&
     defaultProjectId !== "all" &&
@@ -515,7 +519,14 @@ const IssueCreateDialog = ({
   const currentUserId = resolveUserId(user);
 
   const projectOptions = useMemo(
-    () => projects.map(buildProjectOption),
+    () => [
+      {
+        value: "all",
+        label: "All Projects",
+        theme: { accent: "#2563eb", soft: "#dbeafe", border: "#bfdbfe" },
+      },
+      ...projects.map(buildProjectOption),
+    ],
     [projects]
   );
 
@@ -525,7 +536,11 @@ const IssueCreateDialog = ({
   );
   const selectedProjectOption = useMemo(
     () =>
-      projectOptions.find((project) => project.value === String(formData.projectId)) || null,
+      projectOptions.find((project) =>
+        formData.projectId
+          ? project.value === String(formData.projectId)
+          : project.value === "all"
+      ) || null,
     [formData.projectId, projectOptions]
   );
   const selectedProjectId = String(formData.projectId || "");
@@ -1075,7 +1090,7 @@ const IssueCreateDialog = ({
   const handleProjectChange = (option) => {
     setFormData((current) => ({
       ...current,
-      projectId: option?.value || "",
+      projectId: option?.value === "all" ? "" : option?.value || "",
       teamId: "",
       assigneeId: "",
       assigneeIds: [],
@@ -1326,7 +1341,7 @@ const IssueCreateDialog = ({
                     styles={issueSelectStyles}
                     formatOptionLabel={formatProjectOptionLabel}
                     isSearchable={false}
-                    isDisabled={!projectOptions.length || isSubmitPending}
+                    isDisabled={!projects.length || isSubmitPending}
                     {...baseSelectProps}
                     placeholder="Select a project"
                   />

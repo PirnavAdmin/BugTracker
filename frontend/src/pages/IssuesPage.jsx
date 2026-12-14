@@ -1007,7 +1007,11 @@ const IssuesPage = () => {
         projects={projects}
         availableIssues={dependencyIssues}
         defaultProjectId={
-          filters.projectId === ALL_PROJECTS_VALUE ? "" : filters.projectId
+          filters.projectId === ALL_PROJECTS_VALUE
+            ? searchParams.get("compose") === "1"
+              ? "all"
+              : ""
+            : filters.projectId
         }
         defaultTeamId={filters.teamId !== "all" ? filters.teamId : ""}
         defaultType={composeType}
