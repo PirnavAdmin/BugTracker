@@ -167,7 +167,7 @@ export const filterBugCategoryOption = (option, inputValue = "") => {
 };
 
 export const BUG_PLATFORM_OPTIONS = ["Web", "Mobile", "API", "Admin Panel"];
-export const BUG_TEAM_OPTIONS = ["UI Team", "Backend Team", "QA Team", "DevOps Team"];
+export const BUG_TEAM_OPTIONS = ["UI/UX Team", "Backend Team"];
 export const getSuggestedTeamForCategory = (category = "") => {
   const normalizedCategory = String(category).toLowerCase();
 
@@ -178,7 +178,7 @@ export const getSuggestedTeamForCategory = (category = "") => {
     normalizedCategory.includes("accessibility") ||
     normalizedCategory.includes("compatibility")
   ) {
-    return "UI Team";
+    return "UI/UX Team";
   }
 
   if (
@@ -192,11 +192,7 @@ export const getSuggestedTeamForCategory = (category = "") => {
     return "Backend Team";
   }
 
-  if (normalizedCategory.includes("performance")) {
-    return "DevOps Team";
-  }
-
-  return "QA Team";
+  return "";
 };
 export const BUG_STATUS_OPTIONS = [
   { value: ISSUE_STATUS.NEW, label: "New" },
