@@ -28,6 +28,11 @@ test("Teams Chat Enhancements", async (t) => {
   };
 
   const reactionEvents = [];
+  const createdDirectStatuses = [];
+  let projectRecords = [];
+  let projectTeamRecords = [];
+  let teamMemberRecords = [];
+  const projectTeamId = "507f1f77bcf86cd799439098";
   const conversation = {
     _id: ids.conversation,
     workspaceId: "test-teams-ws",
@@ -81,6 +86,21 @@ test("Teams Chat Enhancements", async (t) => {
       }),
       then: (resolve) => resolve(null),
     }),
+    exists: async ({ conversationId }) =>
+      messages.some(
+        (message) => String(message.conversationId) === String(conversationId)
+      ),
+    deleteOne: async ({ _id }) => {
+      messages = messages.filter((message) => String(message._id) !== String(_id));
+      return { deletedCount: 1 };
+    },
+    deleteMany: async ({ conversationId }) => {
+      const previousLength = messages.length;
+      messages = messages.filter(
+        (message) => String(message.conversationId) !== String(conversationId)
+      );
+      return { deletedCount: previousLength - messages.length };
+    },
   };
 
   const query = (val) => ({
@@ -91,8 +111,24 @@ test("Teams Chat Enhancements", async (t) => {
   });
 
   const Conversation = {
-    findOne: () => query(conversation),
-    updateOne: async () => ({ modifiedCount: 1 }),
+    findOne: (filter) =>
+      query(filter?.participants?.$all ? null : conversation),
+    findById: () => query(conversation),
+    findOneAndDelete: () => query(conversation),
+    findOneAndUpdate: async (_filter, update) => {
+      Object.assign(conversation, update.$set || update);
+      return conversation;
+    },
+    updateOne: async (_filter, update) => {
+      Object.assign(conversation, update.$set || update);
+      return { modifiedCount: 1 };
+    },
+    create: async (data) => {
+      Object.assign(conversation, data);
+      createdDirectStatuses.push(data.directStatus);
+      return conversation;
+    },
+    deleteOne: async () => ({ deletedCount: 1 }),
   };
 
   const dependencies = {
@@ -104,7 +140,23 @@ test("Teams Chat Enhancements", async (t) => {
     "../models/ChatMeeting": {},
     "../models/CallLog.model": {},
     "../models/QuickChatHandled.model": {},
-    "../models/User": {},
+    "../models/User": {
+      findOne: () => query(user2),
+    },
+    "../models/Project": {
+      find: () => query(projectRecords),
+    },
+    "../models/ProjectTeam": {
+      find: () => query(projectTeamRecords),
+    },
+    "../models/TeamMember": {
+      find: () => query(teamMemberRecords),
+    },
+    "../models/Team": {
+      find: () => ({
+        distinct: async () => [projectTeamId],
+      }),
+    },
     "../socket": {
       emitToUser: (recipientId, eventName, payload) => {
         reactionEvents.push({ recipientId: String(recipientId), eventName, payload });
@@ -141,7 +193,10 @@ test("Teams Chat Enhancements", async (t) => {
 
   const {
     createMessageDocument,
+    createConversation,
     toggleMessageReaction,
+    acceptMessageRequest,
+    declineMessageRequest,
     editChatMessage,
     deleteChatMessage,
   } = module.exports;
@@ -281,5 +336,136 @@ test("Teams Chat Enhancements", async (t) => {
     assert.equal(jsonResult.success, true);
     assert.equal(msg.deleted, true);
     assert.equal(msg.message, "");
+  });
+
+  await t.test("gates an outside-team direct message behind recipient acceptance", async () => {
+    messages = [];
+    conversation.directStatus = "pending";
+    conversation.createdBy = ids.user1;
+    const requestMessage = await createMessageDocument({
+      conversationId: conversation._id,
+      sender: user1,
+      message: "Can we discuss this project?",
+      clientMessageId: "first-request-message",
+    });
+
+    assert.equal(requestMessage.isMessageRequest, true);
+    assert.equal(conversation.directStatus, "requested");
+    assert.ok(
+      reactionEvents.some(
+        ({ eventName }) => eventName === "message_request_received"
+      )
+    );
+    await assert.rejects(
+      createMessageDocument({
+        conversationId: conversation._id,
+        sender: user1,
+        message: "A second message before acceptance",
+      }),
+      { statusCode: 403 }
+    );
+    await assert.rejects(
+      createMessageDocument({
+        conversationId: conversation._id,
+        sender: user2,
+        message: "A reply before acceptance",
+      }),
+      { statusCode: 403 }
+    );
+  });
+
+  await t.test("accepts a request before activating its direct conversation", async () => {
+    conversation.directStatus = "requested";
+    let response = null;
+    await acceptMessageRequest(
+      { params: { id: ids.conversation }, user: user2 },
+      {
+        status() {
+          return this;
+        },
+        json(data) {
+          response = data;
+        },
+      }
+    );
+
+    assert.equal(conversation.directStatus, "active");
+    assert.equal(response.conversation.directStatus, "active");
+    assert.ok(
+      reactionEvents.some(
+        ({ eventName }) => eventName === "conversation_request_accepted"
+      )
+    );
+  });
+
+  await t.test("declines a request and removes its pending conversation messages", async () => {
+    conversation.directStatus = "requested";
+    let response = null;
+    await declineMessageRequest(
+      { params: { id: ids.conversation }, user: user2 },
+      {
+        status() {
+          return this;
+        },
+        json(data) {
+          response = data;
+        },
+      }
+    );
+
+    assert.equal(response.declined, true);
+    assert.equal(messages.length, 0);
+    assert.ok(
+      reactionEvents.some(
+        ({ eventName }) => eventName === "conversation_request_declined"
+      )
+    );
+  });
+
+  await t.test("creates outside-team direct chats as requests but preserves shared project access", async () => {
+    const createDirect = async () => {
+      let response = null;
+      await createConversation(
+        {
+          user: user1,
+          body: { type: "direct", userId: ids.user2 },
+        },
+        {
+          status() {
+            return this;
+          },
+          json(data) {
+            response = data;
+          },
+        }
+      );
+      return response.conversation;
+    };
+
+    projectRecords = [];
+    projectTeamRecords = [];
+    teamMemberRecords = [];
+    const outsiderConversation = await createDirect();
+    assert.equal(outsiderConversation.directStatus, "pending");
+
+    projectRecords = [{
+      _id: "507f1f77bcf86cd799439097",
+      attachedTeams: [projectTeamId],
+    }];
+    teamMemberRecords = [
+      { teamId: projectTeamId, userId: ids.user1 },
+      { teamId: projectTeamId, userId: ids.user2 },
+    ];
+    const sharedTeamConversation = await createDirect();
+    assert.equal(sharedTeamConversation.directStatus, "active");
+
+    projectRecords = [{
+      _id: "507f1f77bcf86cd799439099",
+      createdBy: ids.user1,
+      manager: ids.user2,
+    }];
+    const sharedProjectConversation = await createDirect();
+    assert.equal(sharedProjectConversation.directStatus, "active");
+    assert.deepEqual(createdDirectStatuses.slice(-3), ["pending", "active", "active"]);
   });
 });

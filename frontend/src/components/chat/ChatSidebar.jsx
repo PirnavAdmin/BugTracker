@@ -37,6 +37,14 @@ const getConversationName = (conversation, currentUserId) => {
 
 const getConversationSubtitle = (conversation, currentUserId) => {
   if (conversation.type === "direct") {
+    if (
+      ["pending", "requested"].includes(conversation.directStatus) &&
+      getId(conversation.createdBy) === String(currentUserId)
+    ) {
+      return conversation.directStatus === "requested"
+        ? "Message request · Waiting for reply"
+        : "Message request · Send your first message";
+    }
     const user = (conversation.participants || []).find(
       (participant) => getId(participant) !== String(currentUserId)
     );
@@ -66,7 +74,9 @@ const ConversationButton = memo(
     );
     const isOnline =
       conversation.type === "direct" && onlineUsers.includes(getId(directUser));
-    const canDelete = !["project", "team"].includes(conversation.channelType);
+    const canDelete =
+      !["project", "team"].includes(conversation.channelType) &&
+      !["pending", "requested"].includes(conversation.directStatus);
 
     const handleDelete = async (event) => {
       event.stopPropagation();
@@ -242,12 +252,16 @@ const ChatSidebar = memo(
     activeConversationId,
     conversations,
     currentUserId,
+    messageRequests = [],
+    messageRequestError = "",
     isOpen,
     onlineUsers,
     onClose,
     onCreateDirect,
     onCreateGroup,
     onDelete,
+    onAcceptRequest,
+    onDeclineRequest,
     onSearch,
     onSelect,
     onSelectModule,
@@ -344,21 +358,39 @@ const ChatSidebar = memo(
     }, [activeConversations, activeFilter, unreadConversations]);
 
     const pinnedConversations = useMemo(
-      () => filteredActiveConversations.filter((conversation) => Boolean(conversation.isPinned)),
+      () =>
+        filteredActiveConversations.filter(
+          (conversation) =>
+            Boolean(conversation.isPinned) &&
+            !["pending", "requested"].includes(conversation.directStatus)
+        ),
       [filteredActiveConversations]
     );
 
     // Unpinned
     const unpinnedConversations = useMemo(
-      () => filteredActiveConversations.filter((conversation) => !conversation.isPinned),
+      () =>
+        filteredActiveConversations.filter(
+          (conversation) =>
+            !conversation.isPinned ||
+            ["pending", "requested"].includes(conversation.directStatus)
+        ),
       [filteredActiveConversations]
     );
 
     const groupedConversations = useMemo(
       () => ({
         pinned: pinnedConversations,
+        outgoingRequests: unpinnedConversations.filter(
+          (conversation) =>
+            conversation.type === "direct" &&
+            ["pending", "requested"].includes(conversation.directStatus) &&
+            getId(conversation.createdBy) === String(currentUserId)
+        ),
         direct: unpinnedConversations.filter(
-          (conversation) => conversation.type === "direct"
+          (conversation) =>
+            conversation.type === "direct" &&
+            !["pending", "requested"].includes(conversation.directStatus)
         ),
         projects: unpinnedConversations.filter(
           (conversation) => conversation.channelType === "project"
@@ -368,7 +400,7 @@ const ChatSidebar = memo(
             conversation.type !== "direct" && conversation.channelType !== "project"
         ),
       }),
-      [pinnedConversations, unpinnedConversations]
+      [currentUserId, pinnedConversations, unpinnedConversations]
     );
 
     const sidebarContent = (
@@ -686,6 +718,83 @@ const ChatSidebar = memo(
               ) : null}
 
               {/* Direct Messages */}
+              {messageRequestError ? (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {messageRequestError}
+                </p>
+              ) : null}
+              {messageRequests.length ? (
+                <Section title="Message Requests" items={messageRequests}>
+                  {messageRequests.map((request) => {
+                    const sender = request.sender || request.message?.senderId;
+                    const messagePreview =
+                      request.message?.message ||
+                      (request.message?.attachments?.length
+                        ? "Sent an attachment"
+                        : "Sent a message");
+                    return (
+                      <article
+                        key={request.conversationId}
+                        className="rounded-2xl border border-blue-100 bg-blue-50/70 p-3 dark:border-blue-900/50 dark:bg-blue-950/25"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar
+                            user={sender}
+                            className="h-9 w-9 rounded-xl"
+                            fallbackClassName="text-xs"
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                              {sender?.name || "Workspace member"}
+                            </p>
+                            <p className="truncate text-xs text-slate-600 dark:text-slate-300">
+                              {messagePreview}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="mt-3 flex gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 flex-1"
+                            onClick={() => onDeclineRequest?.(request.conversationId)}
+                          >
+                            Decline
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-8 flex-1"
+                            onClick={() => onAcceptRequest?.(request.conversationId)}
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Accept
+                          </Button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </Section>
+              ) : null}
+              {groupedConversations.outgoingRequests.length ? (
+                <Section
+                  title="Sent Message Requests"
+                  items={groupedConversations.outgoingRequests}
+                >
+                  {groupedConversations.outgoingRequests.map((conversation) => (
+                    <ConversationButton
+                      key={getId(conversation)}
+                      conversation={conversation}
+                      currentUserId={currentUserId}
+                      isActive={activeConversationId === getId(conversation)}
+                      onlineUsers={onlineUsers}
+                      onDelete={onDelete}
+                      onSelect={onSelect}
+                    />
+                  ))}
+                </Section>
+              ) : null}
               {groupedConversations.direct.length ? (
                 <Section title="Direct Messages" items={groupedConversations.direct}>
                   {groupedConversations.direct.map((conversation) => (
@@ -736,7 +845,7 @@ const ChatSidebar = memo(
                 </Section>
               ) : null}
 
-              {!activeConversations.length ? (
+              {!activeConversations.length && !messageRequests.length ? (
                 <div className="rounded-[24px] border border-white/70 bg-white/58 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-900/50">
                   <MessageCircle className="mx-auto h-8 w-8 text-slate-700 dark:text-slate-400" />
                   <p className="mt-3 text-sm font-bold text-slate-800 dark:text-slate-200">
@@ -746,7 +855,7 @@ const ChatSidebar = memo(
                     Search for a teammate to start a direct chat.
                   </p>
                 </div>
-              ) : !filteredActiveConversations.length ? (
+              ) : activeConversations.length > 0 && !filteredActiveConversations.length ? (
                 <div className="rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   No {activeFilter} conversations found
                 </div>

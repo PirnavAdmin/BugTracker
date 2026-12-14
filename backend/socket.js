@@ -401,6 +401,7 @@ const setupChatSocket = (server) => {
     const joinConversation = async (conversationId, callback) => {
       const conversation = await loadConversationForUser(conversationId, socket.user, {
         lean: true,
+        includePendingCreator: true,
       });
 
       if (!conversation) {
@@ -469,9 +470,18 @@ const setupChatSocket = (server) => {
         const eventPayload = {
           message,
           conversationId: String(conversation._id),
-          conversation,
+          conversation: message.isMessageRequest
+            ? { ...conversation, directStatus: "requested" }
+            : conversation,
           tempId: payload.tempId || null,
         };
+        if (message.isMessageRequest) {
+          callback?.({
+            ok: true,
+            ...eventPayload,
+          });
+          return;
+        }
         const participantRooms = (conversation.participants || [])
           .map((participant) => userRoomName(objectIdString(participant)))
           .filter(Boolean);

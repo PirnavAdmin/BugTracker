@@ -13,6 +13,9 @@ const {
   getAllMeetings,
   getConversationById,
   getConversations,
+  getMessageRequests,
+  acceptMessageRequest,
+  declineMessageRequest,
   getMeetings,
   getMessages,
   getChatActivity,
@@ -34,6 +37,9 @@ const { protect } = require("../middleware/authMiddleware");
 const router = express.Router();
 
 router.get("/conversations", protect, getConversations);
+router.get("/message-requests", protect, getMessageRequests);
+router.post("/message-requests/:id/accept", protect, acceptMessageRequest);
+router.post("/message-requests/:id/decline", protect, declineMessageRequest);
 router.get("/quick-chat/active", protect, getActiveQuickChatMessages);
 router.get("/activity", protect, getChatActivity);
 router.post("/activity/read", protect, markChatActivityRead);

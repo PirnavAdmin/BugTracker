@@ -46,6 +46,7 @@ const ChatRealtimeBridge = () => {
   const [toast, setToast] = useState(null);
   const activeConversationId = useChatStore((state) => state.activeConversationId);
   const loadConversations = useChatStore((state) => state.loadConversations);
+  const loadMessageRequests = useChatStore((state) => state.loadMessageRequests);
   const markSeenLocal = useChatStore((state) => state.markSeenLocal);
   const receiveMessage = useChatStore((state) => state.receiveMessage);
   const setCurrentUserId = useChatStore((state) => state.setCurrentUserId);
@@ -119,6 +120,9 @@ const ChatRealtimeBridge = () => {
     }
 
     loadConversations({ force: true });
+    loadMessageRequests().catch((error) => {
+      console.error("Unable to load message requests:", error?.message || error);
+    });
 
     const socket = getChatSocket(token);
 
@@ -235,11 +239,38 @@ const ChatRealtimeBridge = () => {
     };
     const handleConnect = () => {
       loadConversations({ force: true });
+      loadMessageRequests({ force: true }).catch((error) => {
+        console.error("Unable to refresh message requests:", error?.message || error);
+      });
       const currentConversationId = useChatStore.getState().activeConversationId;
 
       if (currentConversationId) {
         socket.emit("join_conversation", { conversationId: currentConversationId });
         socket.emit("mark_seen", { conversationId: currentConversationId });
+      }
+    };
+    const handleMessageRequestReceived = () => {
+      loadMessageRequests({ force: true }).catch((error) => {
+        console.error("Unable to refresh message requests:", error?.message || error);
+      });
+      setToast({
+        id: `request-${Date.now()}`,
+        type: "chat",
+        title: "New message request",
+        message: "Open Chat to review the request.",
+        onClick: () => navigate("/chat"),
+      });
+    };
+    const handleMessageRequestAccepted = () => {
+      loadConversations({ force: true });
+    };
+    const handleMessageRequestDeclined = (payload) => {
+      const conversationId = String(payload?.conversationId || "");
+      const wasActive = conversationId === useChatStore.getState().activeConversationId;
+      useChatStore.getState().removePendingConversation(conversationId);
+      loadConversations({ force: true });
+      if (wasActive && pathnameRef.current === "/chat") {
+        navigate("/chat");
       }
     };
 
@@ -253,6 +284,10 @@ const ChatRealtimeBridge = () => {
     socket.on("message:edited", handleMessageEdited);
     socket.on("message:deleted", handleMessageDeleted);
     socket.on("message:pinned", handleMessagePinned);
+    socket.on("message_request_received", handleMessageRequestReceived);
+    socket.on("conversation_request_accepted", handleMessageRequestAccepted);
+    socket.on("conversation_request_declined", handleMessageRequestDeclined);
+    socket.on("connect", handleConnect);
     socket.connect();
 
     return () => {
@@ -266,10 +301,14 @@ const ChatRealtimeBridge = () => {
       socket.off("message:edited", handleMessageEdited);
       socket.off("message:deleted", handleMessageDeleted);
       socket.off("message:pinned", handleMessagePinned);
+      socket.off("message_request_received", handleMessageRequestReceived);
+      socket.off("conversation_request_accepted", handleMessageRequestAccepted);
+      socket.off("conversation_request_declined", handleMessageRequestDeclined);
       socket.off("connect", handleConnect);
     };
   }, [
     loadConversations,
+    loadMessageRequests,
     markSeenLocal,
     navigate,
     receiveMessage,

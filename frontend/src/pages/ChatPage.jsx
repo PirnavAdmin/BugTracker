@@ -60,6 +60,8 @@ const ChatPage = () => {
   const [toast, setToast] = useState(null);
   const activeConversationId = useChatStore((state) => state.activeConversationId);
   const conversations = useChatStore((state) => state.conversations);
+  const messageRequests = useChatStore((state) => state.messageRequests);
+  const messageRequestError = useChatStore((state) => state.messageRequestError);
   const hasMoreByConversation = useChatStore((state) => state.hasMoreByConversation);
   const isLoadingMessages = useChatStore((state) => state.isLoadingMessages);
   const messagesByConversation = useChatStore((state) => state.messagesByConversation);
@@ -74,6 +76,8 @@ const ChatPage = () => {
     (state) => state.createGroupConversation
   );
   const deleteConversation = useChatStore((state) => state.deleteConversation);
+  const acceptMessageRequest = useChatStore((state) => state.acceptMessageRequest);
+  const declineMessageRequest = useChatStore((state) => state.declineMessageRequest);
   const loadMessages = useChatStore((state) => state.loadMessages);
   const searchUsers = useChatStore((state) => state.searchUsers);
   const sendMessage = useChatStore((state) => state.sendMessage);
@@ -307,6 +311,67 @@ const ChatPage = () => {
       setIsSidebarOpen(false);
     },
     [navigate, setActiveConversation]
+  );
+
+  const handleCreateDirectConversation = useCallback(
+    async (userId, options) => {
+      const conversation = await createDirectConversation(userId, options);
+      if (
+        !conversation &&
+        useChatStore.getState().messageRequests.some(
+          (request) => getId(request.sender) === String(userId)
+        )
+      ) {
+        setActiveModule("chats");
+        setIsSidebarOpen(true);
+        setToast({
+          id: Date.now(),
+          type: "info",
+          message: "Review this person's message request in Chats.",
+        });
+      }
+      return conversation;
+    },
+    [createDirectConversation]
+  );
+
+  const handleAcceptMessageRequest = useCallback(
+    async (conversationId) => {
+      try {
+        await acceptMessageRequest(conversationId);
+        navigate(`/chat?conversation=${encodeURIComponent(conversationId)}`);
+        setActiveModule("chats");
+        setIsSidebarOpen(false);
+      } catch (error) {
+        setToast({
+          id: Date.now(),
+          type: "error",
+          message:
+            error?.response?.data?.message ||
+            error?.message ||
+            "Unable to accept this message request.",
+        });
+      }
+    },
+    [acceptMessageRequest, navigate]
+  );
+
+  const handleDeclineMessageRequest = useCallback(
+    async (conversationId) => {
+      try {
+        await declineMessageRequest(conversationId);
+      } catch (error) {
+        setToast({
+          id: Date.now(),
+          type: "error",
+          message:
+            error?.response?.data?.message ||
+            error?.message ||
+            "Unable to decline this message request.",
+        });
+      }
+    },
+    [declineMessageRequest]
   );
 
   useEffect(() => {
@@ -815,7 +880,7 @@ const ChatPage = () => {
           currentUser={user}
           onlineUsers={onlineUsers}
           onBackToChats={() => setActiveModule("chats")}
-          onCreateDirect={createDirectConversation}
+          onCreateDirect={handleCreateDirectConversation}
           onOpenConversation={handleSelectConversation}
           onStartCall={startCall}
         />
@@ -859,11 +924,15 @@ const ChatPage = () => {
           activeConversationId={activeConversationId}
           conversations={filteredConversations}
           currentUserId={getId(user)}
+          messageRequests={messageRequests}
+          messageRequestError={messageRequestError}
           isOpen={isSidebarOpen}
           onlineUsers={onlineUsers}
           onClose={() => setIsSidebarOpen(false)}
           onCreateDirect={createDirectConversation}
           onCreateGroup={createGroupConversation}
+          onAcceptRequest={handleAcceptMessageRequest}
+          onDeclineRequest={handleDeclineMessageRequest}
           onDelete={deleteConversation}
           onSearch={searchUsers}
           onSelect={handleSelectConversation}

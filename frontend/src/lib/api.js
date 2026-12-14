@@ -1298,6 +1298,21 @@ export const fetchChatConversations = async () => {
   return response.data?.conversations || [];
 };
 
+export const fetchChatMessageRequests = async () => {
+  const response = await api.get("/chat/message-requests");
+  return response.data?.requests || [];
+};
+
+export const acceptChatMessageRequest = async (conversationId) => {
+  const response = await api.post(`/chat/message-requests/${conversationId}/accept`);
+  return response.data?.conversation || response.data;
+};
+
+export const declineChatMessageRequest = async (conversationId) => {
+  const response = await api.post(`/chat/message-requests/${conversationId}/decline`);
+  return response.data;
+};
+
 export const createChatConversation = async (payload) => {
   const response = await api.post("/chat/conversations", payload);
   return response.data?.conversation || response.data;
