@@ -34,6 +34,7 @@ export const MANAGER_ASSIGNABLE_ROLE_OPTIONS = [
 
 export const SCREEN_PERMISSION_PAGE_OPTIONS = [
   { id: "dashboard", label: "Dashboard" },
+  { id: "projects", label: "Projects" },
   { id: "stories", label: "Stories" },
   { id: "tasks", label: "Tasks" },
   { id: "bugs", label: "Bugs" },
@@ -125,6 +126,7 @@ export const getRoleNavigation = (role) => {
   if (hasTesterPanelAccess(role)) {
     return [
       { id: "dashboard", label: "Dashboard", href: dashboardPathByRole[role] || dashboardPathByRole[ROLE_TESTER], icon: "dashboard" },
+      { id: "projects", label: "Projects", href: "/projects", icon: "projects" },
       { id: "stories", label: "Stories", href: "/stories", icon: "stories" },
       { id: "tasks", label: "Tasks", href: "/tasks", icon: "tasks" },
       { id: "bugs", label: "Bugs", href: "/bugs", icon: "bugs" },
@@ -135,6 +137,7 @@ export const getRoleNavigation = (role) => {
 
   return [
     { id: "dashboard", label: "Dashboard", href: dashboardPathByRole[ROLE_DEVELOPER], icon: "dashboard" },
+    { id: "projects", label: "Projects", href: "/projects", icon: "projects" },
     { id: "stories", label: "Stories", href: "/stories", icon: "stories" },
     { id: "tasks", label: "Tasks", href: "/tasks", icon: "tasks" },
     { id: "bugs", label: "Bugs", href: "/dev/bugs", icon: "bugs" },
