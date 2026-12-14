@@ -744,7 +744,7 @@ const TesterDashboardPage = () => {
     error: projectsError,
     refetch: refetchProjects,
   } = useQuery({
-    queryKey: ["projects"],
+    queryKey: ["projects", "tester-dashboard", testerId],
     queryFn: fetchProjects,
   });
 

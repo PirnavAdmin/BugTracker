@@ -22,7 +22,7 @@ const {
   isValidIssueType,
 } = require("../utils/issueTypes");
 const {
-  getProjectIdsForUserThroughTenantTeams,
+  buildProjectAccessQuery,
   mergeProjectTeamIds,
 } = require("../utils/projectRelations");
 const {
@@ -219,26 +219,9 @@ const getAccessibleProjectIds = async (user) => {
     }, user)).distinct("_id");
   }
 
-  const userId = user.id || user._id;
-  const teamProjectIds = await getProjectIdsForUserThroughTenantTeams(user);
-  const projectAccessQuery = {
-    workspaceId,
-    $or: [
-      { manager: userId },
-      { teamLead: userId },
-      ...(teamProjectIds.length
-        ? [
-            {
-              _id: {
-                $in: teamProjectIds,
-              },
-            },
-          ]
-        : []),
-    ],
-  };
+  const projectAccessQuery = await buildProjectAccessQuery(user);
   const [memberProjectIds, directlyAssignedProjectIds] = await Promise.all([
-    Project.find(withTenantFilter(projectAccessQuery, user)).distinct("_id"),
+    Project.find(projectAccessQuery).distinct("_id"),
     Issue.find({
       $or: [
         { assignee: user._id },

@@ -1538,7 +1538,7 @@ const QaAnalyticsDashboard = ({ user }) => {
   }, [filters.dateRange]);
 
   const { data: projects = [], isLoading: projectsLoading, error: projectsError, refetch: refetchProjects } = useQuery({
-    queryKey: ["projects"],
+    queryKey: ["projects", "qa-analytics", currentUserId],
     queryFn: fetchProjects,
     staleTime: 60_000,
   });
@@ -2058,7 +2058,7 @@ const LegacyTesterReportsDashboard = ({ user }) => {
     isLoading: isProjectsLoading,
     error: projectsError,
   } = useQuery({
-    queryKey: ["projects"],
+    queryKey: ["projects", "tester-reports-legacy", currentTesterId],
     queryFn: fetchProjects,
     staleTime: 60_000,
   });
@@ -2320,7 +2320,7 @@ const DeveloperReportsDashboard = ({ user }) => {
   const [activeInsightKey, setActiveInsightKey] = useState("delivery");
 
   const { data: projects = [] } = useQuery({
-    queryKey: ["projects"],
+    queryKey: ["projects", "developer-reports", currentDeveloperId],
     queryFn: fetchProjects,
     staleTime: 60_000,
   });
@@ -5890,7 +5890,7 @@ const JiraReportsDashboard = () => {
   const activeReport = REPORT_PAGES.find((page) => page.key === activePage);
   const retryActiveReport = () => {
     const retries = [];
-    if (projectsError) retries.push(queryClient.refetchQueries({ queryKey: ["projects"], exact: true }));
+    if (projectsError) retries.push(queryClient.refetchQueries({ queryKey: ["projects"] }));
     if (needsTaskIssues && taskIssuesQuery.error) retries.push(taskIssuesQuery.refetch());
     if (needsBugIssues && bugIssuesQuery.error) retries.push(bugIssuesQuery.refetch());
     if (needsQaMetrics && qaMetricsQuery.error) retries.push(qaMetricsQuery.refetch());

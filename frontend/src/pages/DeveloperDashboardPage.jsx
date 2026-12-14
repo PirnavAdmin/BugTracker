@@ -1898,7 +1898,7 @@ const DeveloperDashboardPage = () => {
     isLoading: isProjectsLoading,
     error: projectsError,
   } = useQuery({
-    queryKey: ["projects"],
+    queryKey: ["projects", "developer-dashboard", user?._id || user?.id || ""],
     queryFn: fetchProjects,
   });
 
