@@ -451,7 +451,11 @@ const buildProjectAccessQuery = async (user) => {
     const assignedProjectIds = await getProjectIdsForTester(user);
     return {
       ...tenantScopedWorkspace,
-      _id: { $in: assignedProjectIds },
+      $or: [
+        {
+          _id: { $in: assignedProjectIds },
+        },
+      ],
     };
   }
 
