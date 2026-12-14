@@ -92,6 +92,20 @@ const conversationPopulation = [
 ];
 
 const objectIdString = (value) => String(value?._id || value || "");
+const pendingDirectStatuses = ["pending", "requested"];
+const getConversationVisibilityFilter = (userId, includePendingCreator = false) => ({
+  $or: [
+    { type: { $ne: "direct" } },
+    { type: "direct", directStatus: { $nin: pendingDirectStatuses } },
+    ...(includePendingCreator
+      ? [{
+          type: "direct",
+          directStatus: { $in: pendingDirectStatuses },
+          createdBy: userId,
+        }]
+      : []),
+  ],
+});
 const getConversationName = (conversation = {}) =>
   conversation.displayNameOverride ||
   conversation.name ||
@@ -292,6 +306,7 @@ const loadConversationForUser = async (conversationId, user, options = {}) => {
     _id: conversationId,
     workspaceId: normalizeWorkspaceId(user.workspaceId),
     participants: user._id,
+    ...getConversationVisibilityFilter(user._id, options.includePendingCreator),
   });
 
   return options.lean
@@ -389,6 +404,7 @@ const clearConversationHistory = asyncHandler(async (req, res) => {
     _id: req.params.id,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   }, [{ $set: {
     // Database time and the latest persisted message cover equal-millisecond sends.
     // Keep the boundary monotonic when concurrent clears complete out of order.
@@ -587,6 +603,90 @@ const ensureWorkspaceChannelsForUser = async (user) => {
   ]);
 };
 
+const hasSharedProjectTeam = async ({ currentUserId, targetUserId, workspaceId }) => {
+  const projects = await Project.find({ workspaceId })
+    .select("_id createdBy manager projectManager teamLead qaLead attachedTeams teamIds teams")
+    .lean();
+  if (!projects.length) return false;
+
+  const projectIds = projects.map((project) => project._id);
+  const projectTeams = await ProjectTeam.find({
+    projectId: { $in: projectIds },
+  })
+    .select("projectId teamId")
+    .lean();
+  const projectTeamsByProject = new Map();
+  projectTeams.forEach((projectTeam) => {
+    const projectId = objectIdString(projectTeam.projectId);
+    projectTeamsByProject.set(projectId, [
+      ...(projectTeamsByProject.get(projectId) || []),
+      projectTeam,
+    ]);
+  });
+  const projectTeamIds = uniqueObjectIds(
+    projects.flatMap((project) =>
+      mergeProjectTeamIds(
+        project,
+        projectTeamsByProject.get(objectIdString(project._id)) || []
+      )
+    )
+  );
+  const workspaceTeamIds = projectTeamIds.length
+    ? await Team.find({ _id: { $in: projectTeamIds }, workspaceId }).distinct("_id")
+    : [];
+  if (!workspaceTeamIds.length) {
+    return projects.some((project) => {
+      const projectRoleIds = [
+        project.createdBy,
+        project.manager,
+        project.projectManager,
+        project.teamLead,
+        project.qaLead,
+      ].map(objectIdString);
+      return (
+        projectRoleIds.includes(objectIdString(currentUserId)) &&
+        projectRoleIds.includes(objectIdString(targetUserId))
+      );
+    });
+  }
+
+  const memberships = await TeamMember.find({
+    teamId: { $in: workspaceTeamIds },
+    userId: { $in: [currentUserId, targetUserId] },
+  })
+    .select("teamId userId")
+    .lean();
+  const membersByTeam = new Map();
+  memberships.forEach((membership) => {
+    const teamId = objectIdString(membership.teamId);
+    membersByTeam.set(teamId, [
+      ...(membersByTeam.get(teamId) || []),
+      objectIdString(membership.userId),
+    ]);
+  });
+
+  return projects.some((project) => {
+    const participants = new Set([
+      project.createdBy,
+      project.manager,
+      project.projectManager,
+      project.teamLead,
+      project.qaLead,
+    ].map(objectIdString).filter(Boolean));
+    const projectTeamIds = mergeProjectTeamIds(
+      project,
+      projectTeamsByProject.get(objectIdString(project._id)) || []
+    );
+    projectTeamIds.forEach((teamId) => {
+      if (workspaceTeamIds.some((workspaceTeamId) => objectIdString(workspaceTeamId) === teamId)) {
+        (membersByTeam.get(teamId) || []).forEach((userId) => participants.add(userId));
+      }
+    });
+    return participants.has(objectIdString(currentUserId)) &&
+      participants.has(objectIdString(targetUserId));
+  });
+};
+
 const createDirectConversation = async ({ currentUser, targetUserId }) => {
   const workspaceId = normalizeWorkspaceId(currentUser.workspaceId);
   const targetUser = await User.findOne({
@@ -613,6 +713,13 @@ const createDirectConversation = async ({ currentUser, targetUserId }) => {
   });
 
   if (!conversation) {
+    const hasSharedTeam =
+      objectIdString(currentUser._id) === objectIdString(targetUser._id) ||
+      await hasSharedProjectTeam({
+        currentUserId: currentUser._id,
+        targetUserId: targetUser._id,
+        workspaceId,
+      });
     try {
       conversation = await Conversation.create({
         type: "direct",
@@ -620,6 +727,7 @@ const createDirectConversation = async ({ currentUser, targetUserId }) => {
         participants,
         workspaceId,
         createdBy: currentUser._id,
+        directStatus: hasSharedTeam ? "active" : "pending",
       });
     } catch (error) {
       if (error.code !== 11000) {
@@ -666,7 +774,7 @@ const createMessageDocument = async ({
     _id: conversationId,
     workspaceId: normalizeWorkspaceId(sender.workspaceId),
     participants: sender._id,
-  }).select("_id participants workspaceId historyClearedAt");
+  }).select("_id participants workspaceId historyClearedAt type directStatus createdBy");
 
   if (!conversation) {
     const error = new Error("Conversation not found or inaccessible");
@@ -695,6 +803,24 @@ const createMessageDocument = async ({
     }
   }
 
+  const isPendingRequest =
+    conversation.type === "direct" &&
+    pendingDirectStatuses.includes(conversation.directStatus);
+  if (
+    isPendingRequest &&
+    (conversation.directStatus !== "pending" ||
+      objectIdString(conversation.createdBy) !== objectIdString(sender._id))
+  ) {
+    const error = new Error("This message request is waiting for the recipient to respond");
+    error.statusCode = 403;
+    throw error;
+  }
+  if (isPendingRequest && await Message.exists({ conversationId: conversation._id })) {
+    const error = new Error("A message request can only contain one message before acceptance");
+    error.statusCode = 403;
+    throw error;
+  }
+
   // Keep sends after a clear visible even when both requests share a millisecond.
   const boundaries = conversation.historyClearedAt instanceof Map
     ? [...conversation.historyClearedAt.values()] : Object.values(conversation.historyClearedAt || {});
@@ -715,19 +841,53 @@ const createMessageDocument = async ({
     ],
   });
 
-  await Conversation.updateOne(
-    {
-      _id: conversation._id,
-    },
-    {
-      lastMessage: sanitizedMessage || "Attachment",
-      lastMessageAt: createdMessage.createdAt,
-    }
-  );
+  const updateResult = isPendingRequest
+    ? await Conversation.updateOne(
+        {
+          _id: conversation._id,
+          directStatus: "pending",
+          createdBy: sender._id,
+        },
+        {
+          $set: {
+            directStatus: "requested",
+            directRequestMessageId: createdMessage._id,
+            lastMessage: sanitizedMessage || "Attachment",
+            lastMessageAt: createdMessage.createdAt,
+          },
+        }
+      )
+    : await Conversation.updateOne(
+        { _id: conversation._id },
+        {
+          lastMessage: sanitizedMessage || "Attachment",
+          lastMessageAt: createdMessage.createdAt,
+        }
+      );
 
-  return Message.findById(createdMessage._id)
+  if (isPendingRequest && !(updateResult.modifiedCount || updateResult.nModified)) {
+    await Message.deleteOne({ _id: createdMessage._id });
+    const error = new Error("This message request has already been sent");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  const populatedMessage = await Message.findById(createdMessage._id)
     .populate("senderId", userSelect)
     .lean();
+  if (isPendingRequest) {
+    const recipientId = conversation.participants.find(
+      (participantId) =>
+        objectIdString(participantId) !== objectIdString(sender._id)
+    );
+    if (recipientId) {
+      require("../socket").emitToUser(recipientId, "message_request_received", {
+        conversationId: objectIdString(conversation._id),
+      });
+    }
+    return { ...populatedMessage, isMessageRequest: true };
+  }
+  return populatedMessage;
 };
 
 const createSystemMessageDocument = async ({ conversationId, sender, message }) =>
@@ -861,6 +1021,7 @@ const getConversations = asyncHandler(async (req, res) => {
     Conversation.find({
       workspaceId: normalizeWorkspaceId(req.user.workspaceId),
       participants: req.user._id,
+      ...getConversationVisibilityFilter(req.user._id, true),
     }).sort({ lastMessageAt: -1, updatedAt: -1 })
   ).lean();
   const unreadCounts = await countUnreadByConversation(
@@ -875,6 +1036,120 @@ const getConversations = asyncHandler(async (req, res) => {
   });
 });
 
+const getMessageRequests = asyncHandler(async (req, res) => {
+  ensureChatAccess(req, res);
+  const conversations = await populateConversation(
+    Conversation.find({
+      workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+      type: "direct",
+      directStatus: "requested",
+      participants: req.user._id,
+      createdBy: { $ne: req.user._id },
+    }).sort({ updatedAt: -1 })
+  ).lean();
+  const messages = conversations.length
+    ? await Message.find({
+        _id: {
+          $in: conversations
+            .map((conversation) => conversation.directRequestMessageId)
+            .filter(Boolean),
+        },
+        deleted: false,
+      })
+        .populate("senderId", userSelect)
+        .lean()
+    : [];
+  const messagesById = new Map(
+    messages.map((message) => [objectIdString(message._id), message])
+  );
+
+  res.status(200).json({
+    requests: conversations.map((conversation) => {
+      const requestMessage =
+        messagesById.get(objectIdString(conversation.directRequestMessageId)) ||
+        null;
+      return {
+        conversationId: objectIdString(conversation._id),
+        sender: serializeUser(
+          conversation.participants.find(
+            (participant) =>
+              objectIdString(participant._id) ===
+              objectIdString(conversation.createdBy?._id || conversation.createdBy)
+          )
+        ),
+        message: requestMessage
+          ? {
+              _id: requestMessage._id,
+              senderId: serializeUser(requestMessage.senderId),
+              message: requestMessage.message,
+              attachments: (requestMessage.attachments || []).map((attachment) => ({
+                fileName: attachment.fileName || attachment.name || "Attachment",
+                fileType: attachment.fileType || attachment.type || "",
+                size: attachment.size || attachment.fileSizeBytes || 0,
+              })),
+              createdAt: requestMessage.createdAt,
+            }
+          : null,
+        createdAt: conversation.updatedAt,
+      };
+    }),
+  });
+});
+
+const acceptMessageRequest = asyncHandler(async (req, res) => {
+  ensureChatAccess(req, res);
+  const conversation = await Conversation.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+      type: "direct",
+      directStatus: "requested",
+      participants: req.user._id,
+      createdBy: { $ne: req.user._id },
+    },
+    { $set: { directStatus: "active" } },
+    { new: true }
+  );
+  if (!conversation) {
+    res.status(404);
+    throw new Error("Message request not found or already handled");
+  }
+  const populatedConversation = await populateConversation(
+    Conversation.findById(conversation._id)
+  ).lean();
+  require("../socket").emitToUser(
+    conversation.createdBy,
+    "conversation_request_accepted",
+    { conversationId: objectIdString(conversation._id) }
+  );
+  res.status(200).json({
+    conversation: await serializeConversationForUser(populatedConversation, req.user),
+  });
+});
+
+const declineMessageRequest = asyncHandler(async (req, res) => {
+  ensureChatAccess(req, res);
+  const conversation = await Conversation.findOneAndDelete({
+    _id: req.params.id,
+    workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+    type: "direct",
+    directStatus: "requested",
+    participants: req.user._id,
+    createdBy: { $ne: req.user._id },
+  }).select("_id createdBy");
+  if (!conversation) {
+    res.status(404);
+    throw new Error("Message request not found or already handled");
+  }
+  await Message.deleteMany({ conversationId: conversation._id });
+  require("../socket").emitToUser(
+    conversation.createdBy,
+    "conversation_request_declined",
+    { conversationId: objectIdString(conversation._id) }
+  );
+  res.status(200).json({ declined: true });
+});
+
 const getActiveQuickChatMessages = asyncHandler(async (req, res) => {
   ensureChatAccess(req, res);
 
@@ -885,6 +1160,7 @@ const getActiveQuickChatMessages = asyncHandler(async (req, res) => {
     Conversation.find({
       workspaceId,
       participants: req.user._id,
+      ...getConversationVisibilityFilter(req.user._id, false),
     }).sort({ lastMessageAt: -1, updatedAt: -1 })
   ).lean();
   const conversationsById = new Map(
@@ -984,6 +1260,7 @@ const handleQuickChatMessage = asyncHandler(async (req, res) => {
     _id: conversationId,
     workspaceId,
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   })
     .select("_id workspaceId participants")
     .lean();
@@ -1220,6 +1497,7 @@ const deleteConversation = asyncHandler(async (req, res) => {
     _id: req.params.id,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   }).select("_id channelType participants");
 
   if (!conversation) {
@@ -1260,6 +1538,7 @@ const addConversationParticipants = asyncHandler(async (req, res) => {
     _id: req.params.id,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   });
 
   if (!conversation) {
@@ -1343,6 +1622,7 @@ const removeConversationParticipant = asyncHandler(async (req, res) => {
     _id: req.params.id,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   });
 
   if (!conversation) {
@@ -1399,6 +1679,7 @@ const getConversationById = asyncHandler(async (req, res) => {
 
   const conversation = await loadConversationForUser(req.params.id, req.user, {
     lean: true,
+    includePendingCreator: true,
   });
 
   if (!conversation) {
@@ -1429,6 +1710,7 @@ const getMessages = asyncHandler(async (req, res) => {
     _id: req.params.conversationId,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, true),
   })
     .select("_id historyClearedAt")
     .lean();
@@ -1494,6 +1776,7 @@ const getChatActivity = asyncHandler(async (req, res) => {
   const conversations = await Conversation.find({
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   })
     .select("_id name displayNameOverride type channelType projectId teamId historyClearedAt")
     .populate("projectId", "_id name")
@@ -1881,6 +2164,7 @@ const downloadChatAttachment = asyncHandler(async (req, res) => {
     _id: req.params.conversationId,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, true),
   })
     .select("_id historyClearedAt")
     .lean();
@@ -1980,6 +2264,7 @@ const toggleMessageReaction = asyncHandler(async (req, res) => {
     _id: message.conversationId,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   });
 
   if (!conversation) {
@@ -2055,6 +2340,16 @@ const editChatMessage = asyncHandler(async (req, res) => {
     res.status(404);
     throw new Error("Message not found or deleted");
   }
+  const conversation = await Conversation.findOne({
+    _id: message.conversationId,
+    workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+    participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
+  }).select("_id");
+  if (!conversation) {
+    res.status(404);
+    throw new Error("Message not found or inaccessible");
+  }
 
   if (String(message.senderId) !== String(req.user._id)) {
     res.status(403);
@@ -2094,6 +2389,16 @@ const deleteChatMessage = asyncHandler(async (req, res) => {
   if (!message) {
     res.status(404);
     throw new Error("Message not found");
+  }
+  const conversation = await Conversation.findOne({
+    _id: message.conversationId,
+    workspaceId: normalizeWorkspaceId(req.user.workspaceId),
+    participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
+  }).select("_id");
+  if (!conversation) {
+    res.status(404);
+    throw new Error("Message not found or inaccessible");
   }
 
   const isOwner = String(message.senderId) === String(req.user._id);
@@ -2144,6 +2449,7 @@ const toggleMessagePinForUser = async ({ messageId, user, isPinned }) => {
     _id: message.conversationId,
     workspaceId: normalizeWorkspaceId(user.workspaceId),
     participants: user._id,
+    ...getConversationVisibilityFilter(user._id, false),
   }).select("_id participants historyClearedAt");
 
   if (!conversation) {
@@ -2346,6 +2652,7 @@ const getMeetings = asyncHandler(async (req, res) => {
     _id: req.params.conversationId,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   })
     .select("_id")
     .lean();
@@ -2374,6 +2681,7 @@ const getAllMeetings = asyncHandler(async (req, res) => {
   const accessibleConversationIds = await Conversation.find({
     workspaceId,
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   }).distinct("_id");
   const query = {
     workspaceId,
@@ -2465,6 +2773,7 @@ const scheduleMeeting = asyncHandler(async (req, res) => {
     _id: req.params.conversationId,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   })
     .select("_id participants name projectId teamId workspaceId")
     .lean();
@@ -2633,6 +2942,7 @@ const updateMeeting = asyncHandler(async (req, res) => {
     _id: meeting.conversationId,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   })
     .select("_id name displayNameOverride type participants projectId teamId")
     .populate("projectId", "_id name")
@@ -2768,6 +3078,7 @@ const deleteMeeting = asyncHandler(async (req, res) => {
     _id: meeting.conversationId,
     workspaceId: normalizeWorkspaceId(req.user.workspaceId),
     participants: req.user._id,
+    ...getConversationVisibilityFilter(req.user._id, false),
   })
     .select("_id name displayNameOverride type participants projectId teamId")
     .populate("projectId", "_id name")
@@ -2846,6 +3157,7 @@ const markConversationSeen = async ({ conversationId, user }) => {
     _id: conversationId,
     workspaceId: normalizeWorkspaceId(user.workspaceId),
     participants: user._id,
+    ...getConversationVisibilityFilter(user._id, false),
   })
     .select("_id historyClearedAt")
     .lean();
@@ -2901,6 +3213,9 @@ module.exports = {
   createSystemMessageDocument,
   getConversationById,
   getConversations,
+  getMessageRequests,
+  acceptMessageRequest,
+  declineMessageRequest,
   getCallLogs,
   getActiveQuickChatMessages,
   getAllMeetings,

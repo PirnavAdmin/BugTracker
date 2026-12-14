@@ -256,7 +256,12 @@ const ChatPeoplePanel = ({
   };
 
   const handleQuickCall = async (person, callType) => {
-    if (!person || busyActionKey || currentUserInCall) return;
+    if (
+      !person ||
+      busyActionKey ||
+      currentUserInCall ||
+      ["pending", "requested"].includes(person.directConversation?.directStatus)
+    ) return;
     setBusyActionKey(`${callType}:${person._id}`);
     try {
       const conversation =
@@ -495,7 +500,11 @@ const ChatPeoplePanel = ({
                             type="button"
                             size="icon"
                             variant="ghost"
-                            disabled={isBusy || currentUserInCall}
+                            disabled={
+                              isBusy ||
+                              currentUserInCall ||
+                              ["pending", "requested"].includes(person.directConversation?.directStatus)
+                            }
                             onClick={(event) => {
                               event.stopPropagation();
                               handleQuickCall(person, "audio");
@@ -510,7 +519,11 @@ const ChatPeoplePanel = ({
                             type="button"
                             size="icon"
                             variant="ghost"
-                            disabled={isBusy || currentUserInCall}
+                            disabled={
+                              isBusy ||
+                              currentUserInCall ||
+                              ["pending", "requested"].includes(person.directConversation?.directStatus)
+                            }
                             onClick={(event) => {
                               event.stopPropagation();
                               handleQuickCall(person, "video");
@@ -612,7 +625,9 @@ const ChatPeoplePanel = ({
                 type="button"
                 variant="outline"
                 disabled={
-                  busyActionKey.endsWith(`:${selectedPerson._id}`) || currentUserInCall
+                  busyActionKey.endsWith(`:${selectedPerson._id}`) ||
+                  currentUserInCall ||
+                  ["pending", "requested"].includes(selectedPerson.directConversation?.directStatus)
                 }
                 onClick={() => handleQuickCall(selectedPerson, "audio")}
                 className="h-9 rounded-xl font-semibold"
@@ -624,7 +639,9 @@ const ChatPeoplePanel = ({
                 type="button"
                 variant="outline"
                 disabled={
-                  busyActionKey.endsWith(`:${selectedPerson._id}`) || currentUserInCall
+                  busyActionKey.endsWith(`:${selectedPerson._id}`) ||
+                  currentUserInCall ||
+                  ["pending", "requested"].includes(selectedPerson.directConversation?.directStatus)
                 }
                 onClick={() => handleQuickCall(selectedPerson, "video")}
                 className="h-9 rounded-xl font-semibold"

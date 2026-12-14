@@ -154,7 +154,11 @@ const ChatHeader = memo(
       conversation?.type === "direct" && onlineUsers.includes(getId(directUser));
     const currentUserPresence = callPresence[String(currentUserId)] || "";
     const isDirectCallAvailable =
-      conversation?.type === "direct" && directUser && !activeCall && currentUserPresence !== "in-call";
+      conversation?.type === "direct" &&
+      directUser &&
+      !["pending", "requested"].includes(conversation.directStatus) &&
+      !activeCall &&
+      currentUserPresence !== "in-call";
     const activeChannelCall = channelCalls[getId(conversation)] || null;
     const isJoiningActiveCall = Boolean(activeChannelCall && !activeCall);
     const groupJoinedCount = activeChannelCall?.activeParticipantIds?.length || 0;

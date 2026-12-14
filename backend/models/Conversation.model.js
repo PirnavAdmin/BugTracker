@@ -17,6 +17,17 @@ const conversationSchema = new Schema(
       default: "custom",
       index: true,
     },
+    directStatus: {
+      type: String,
+      enum: ["active", "pending", "requested"],
+      default: "active",
+      index: true,
+    },
+    directRequestMessageId: {
+      type: Schema.Types.ObjectId,
+      ref: "Message",
+      default: null,
+    },
     name: {
       type: String,
       trim: true,

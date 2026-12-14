@@ -3,9 +3,12 @@ import { create } from "zustand";
 import {
   clearChatConversationHistory,
   addChatConversationParticipants,
+  acceptChatMessageRequest,
   createChatConversation,
+  declineChatMessageRequest,
   deleteChatConversation,
   fetchChatConversations,
+  fetchChatMessageRequests,
   fetchChatMessages,
   removeChatConversationParticipant,
   renameChatConversation,
@@ -20,6 +23,7 @@ import { getChatSocket } from "@/lib/socket";
 
 const getId = (value) => String(value?._id || value?.id || value || "");
 const CHAT_PREFERENCES_STORAGE_KEY = "chat-conversation-preferences";
+const pendingDirectStatuses = ["pending", "requested"];
 
 const readConversationPreferences = () => {
   if (typeof window === "undefined") {
@@ -130,6 +134,10 @@ export const useChatStore = create((set, get) => ({
   activeConversationId: null,
   currentUserId: "",
   conversations: [],
+  messageRequests: [],
+  isLoadingMessageRequests: false,
+  messageRequestError: "",
+  messageRequestReloadRequested: false,
   clearedAtByConversation: {},
   clearingByConversation: {},
   hasLoadedConversations: false,
@@ -155,7 +163,8 @@ export const useChatStore = create((set, get) => ({
   setCurrentUserId: (userId) => {
     const nextId = String(userId || "");
     if (nextId !== get().currentUserId) {
-      set({ conversations: [], messagesByConversation: {}, pinnedMessagesByConversation: {}, clearedAtByConversation: {},
+      set({ conversations: [], messageRequests: [], isLoadingMessageRequests: false,
+        messageRequestError: "", messageRequestReloadRequested: false, messagesByConversation: {}, pinnedMessagesByConversation: {}, clearedAtByConversation: {},
         nextCursorByConversation: {}, hasMoreByConversation: {}, activeConversationId: null,
         isLoadingConversations: false, isLoadingMessages: false, clearingByConversation: {},
         conversationReloadRequested: false,
@@ -304,6 +313,93 @@ export const useChatStore = create((set, get) => ({
     }
   },
 
+  loadMessageRequests: async ({ force = false } = {}) => {
+    if (get().isLoadingMessageRequests) {
+      if (force) set({ messageRequestReloadRequested: true });
+      return;
+    }
+    const requestingUserId = get().currentUserId;
+    set({ isLoadingMessageRequests: true, messageRequestError: "" });
+    try {
+      const requests = await fetchChatMessageRequests();
+      if (get().currentUserId !== requestingUserId) return;
+      set({
+        messageRequests: requests.map((request) => ({
+          ...request,
+          conversationId: String(request.conversationId || ""),
+        })),
+        isLoadingMessageRequests: false,
+      });
+    } catch (error) {
+      if (get().currentUserId !== requestingUserId) return;
+      set({
+        messageRequestError:
+          error?.response?.data?.message ||
+          error?.message ||
+          "Unable to load message requests",
+        isLoadingMessageRequests: false,
+      });
+      throw error;
+    } finally {
+      if (
+        get().currentUserId === requestingUserId &&
+        get().messageRequestReloadRequested
+      ) {
+        set({ messageRequestReloadRequested: false });
+        await get().loadMessageRequests();
+      }
+    }
+  },
+
+  acceptMessageRequest: async (conversationId) => {
+    const conversation = normalizeConversation(
+      await acceptChatMessageRequest(conversationId)
+    );
+    set((state) => ({
+      messageRequests: state.messageRequests.filter(
+        (request) => request.conversationId !== String(conversationId)
+      ),
+      conversations: sortConversations([
+        conversation,
+        ...state.conversations.filter(
+          (item) => getId(item) !== getId(conversation)
+        ),
+      ]),
+    }));
+    await get().setActiveConversation(getId(conversation));
+    return conversation;
+  },
+
+  declineMessageRequest: async (conversationId) => {
+    await declineChatMessageRequest(conversationId);
+    set((state) => ({
+      messageRequests: state.messageRequests.filter(
+        (request) => request.conversationId !== String(conversationId)
+      ),
+    }));
+  },
+
+  removePendingConversation: (conversationId) => {
+    const normalizedId = String(conversationId || "");
+    set((state) => ({
+      activeConversationId:
+        state.activeConversationId === normalizedId
+          ? null
+          : state.activeConversationId,
+      conversations: state.conversations.filter(
+        (conversation) => getId(conversation) !== normalizedId
+      ),
+      messageRequests: state.messageRequests.filter(
+        (request) => request.conversationId !== normalizedId
+      ),
+      messagesByConversation: Object.fromEntries(
+        Object.entries(state.messagesByConversation).filter(
+          ([id]) => id !== normalizedId
+        )
+      ),
+    }));
+  },
+
   loadMessages: async (conversationId, { older = false } = {}) => {
     if (!conversationId || get().isLoadingMessages) {
       return;
@@ -413,6 +509,14 @@ export const useChatStore = create((set, get) => ({
         userId,
       })
     );
+
+    if (
+      pendingDirectStatuses.includes(conversation.directStatus) &&
+      getId(conversation.createdBy) !== get().currentUserId
+    ) {
+      await get().loadMessageRequests();
+      return null;
+    }
 
     set((state) => ({
       conversations: sortConversations([
@@ -1130,6 +1234,11 @@ export const useChatStore = create((set, get) => ({
       const updatedConversation = nextConversation
         ? {
             ...nextConversation,
+            directStatus:
+              nextConversation.directStatus === "pending" &&
+              senderId === state.currentUserId
+                ? "requested"
+                : nextConversation.directStatus,
             lastMessage: message.message || "Attachment",
             lastMessageAt: message.createdAt,
             unreadCount: shouldIncrementUnread

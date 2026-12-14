@@ -168,6 +168,12 @@ const ChatWindow = memo(
     const scrollRef = useRef(null);
     const currentUserId = getId(currentUser);
     const conversationId = getId(conversation);
+    const isOutgoingMessageRequest =
+      conversation?.type === "direct" &&
+      ["pending", "requested"].includes(conversation.directStatus) &&
+      getId(conversation.createdBy) === currentUserId;
+    const isWaitingForMessageRequestAcceptance =
+      isOutgoingMessageRequest && conversation.directStatus === "requested";
 
     // Microsoft Teams-inspired states
     const [replyingTo, setReplyingTo] = useState(null);
@@ -545,7 +551,7 @@ const ChatWindow = memo(
     return (
       <section className="flex h-full flex-1 flex-col overflow-hidden bg-white dark:bg-slate-950">
         <ChatHeader
-          canScheduleMeetings={canScheduleMeetings}
+          canScheduleMeetings={canScheduleMeetings && !isOutgoingMessageRequest}
           conversation={conversation}
           currentUserId={currentUserId}
           activeTab={activeTab}
@@ -564,6 +570,17 @@ const ChatWindow = memo(
           searchMatchIndex={searchMatchIndex}
           searchMatchTotal={searchMatchTotal}
         />
+
+        {isOutgoingMessageRequest ? (
+          <div
+            className="shrink-0 border-b border-blue-100 bg-blue-50 px-4 py-2 text-xs font-medium text-blue-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200"
+            role="status"
+          >
+            {isWaitingForMessageRequestAcceptance
+              ? "Message request sent. You can continue chatting after it is accepted."
+              : "This person is outside your project teams. Your first message will be sent as a request."}
+          </div>
+        ) : null}
 
         {activeTab === "chat" && latestPinnedMessage ? (
           <div
@@ -800,7 +817,11 @@ const ChatWindow = memo(
           )}
         </div>
 
-        {activeTab === "chat" ? (
+        {activeTab === "chat" && isWaitingForMessageRequestAcceptance ? (
+          <div className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-3 text-center text-sm font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+            Waiting for the recipient to accept your message request.
+          </div>
+        ) : activeTab === "chat" ? (
           <MessageInput
             conversationId={conversationId}
             currentUser={currentUser}
