@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 const MODULES = [
   { id: "chats", label: "Chats", icon: MessageCircle },
   { id: "meetings", label: "Meetings", icon: CalendarDays },
-  { id: "activity", label: "Activity", icon: Bell },
   { id: "people", label: "People", icon: UsersRound },
+  { id: "activity", label: "Activity", icon: Bell },
 ];
 
 const ChatModuleNav = ({ activeModule, onSelect }) => (

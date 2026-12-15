@@ -440,8 +440,8 @@ const ChatSidebar = memo(
             {[
               { id: "chats", label: "Chats" },
               { id: "meetings", label: "Meetings" },
-              { id: "activity", label: "Activity" },
               { id: "people", label: "People" },
+              { id: "activity", label: "Activity" },
             ].map((item) => (
               <button
                 key={item.id}

@@ -33,9 +33,17 @@ const {
   deleteChatMessage,
 } = require("../controllers/chat.controller");
 const { protect } = require("../middleware/authMiddleware");
+const {
+  getChatPushPublicKey,
+  saveChatPushSubscription,
+  removeChatPushSubscription,
+} = require("../controllers/chatPushController");
 
 const router = express.Router();
 
+router.get("/push/public-key", protect, getChatPushPublicKey);
+router.post("/push/subscription", protect, saveChatPushSubscription);
+router.delete("/push/subscription", protect, removeChatPushSubscription);
 router.get("/conversations", protect, getConversations);
 router.get("/message-requests", protect, getMessageRequests);
 router.post("/message-requests/:id/accept", protect, acceptMessageRequest);
