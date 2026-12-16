@@ -1651,6 +1651,7 @@ const sendBugAssignmentNotification = async ({
         senderUserId,
         preferredSenderUserId: getBugTesterOwnerId(issue) || senderUserId,
         strictSenderUserId: strictTesterSender ? senderUserId : null,
+        useWorkspaceSender: strictTesterSender,
         workspaceId,
       }
     );

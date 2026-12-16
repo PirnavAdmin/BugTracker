@@ -1303,6 +1303,16 @@ export const fetchChatMessageRequests = async () => {
   return response.data?.requests || [];
 };
 
+export const getChatPushPublicKey = async () => {
+  const response = await api.get("/chat/push/public-key");
+  return response.data?.publicKey || "";
+};
+
+export const saveChatPushSubscription = async (subscription) => {
+  const response = await api.post("/chat/push/subscription", { subscription });
+  return response.data;
+};
+
 export const acceptChatMessageRequest = async (conversationId) => {
   const response = await api.post(`/chat/message-requests/${conversationId}/accept`);
   return response.data?.conversation || response.data;

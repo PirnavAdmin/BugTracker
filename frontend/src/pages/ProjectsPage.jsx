@@ -1,4 +1,4 @@
-﻿import { Fragment, useEffect, useMemo, useState } from "react";
+﻿import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -7,7 +7,9 @@ import {
   BarChart3,
   Bug,
   CalendarClock,
+  ChevronLeft,
   ChevronDown,
+  ChevronRight,
   CheckCircle2,
   ClipboardList,
   FolderKanban,
@@ -546,6 +548,7 @@ const ProjectsPage = () => {
   );
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [isProjectListCollapsed, setIsProjectListCollapsed] = useState(false);
+  const selectedProjectCardRef = useRef(null);
   const [isSelectedProjectManageOpen, setIsSelectedProjectManageOpen] = useState(false);
   const [epicDialogState, setEpicDialogState] = useState({ open: false, epic: null });
   const [toast, setToast] = useState(null);
@@ -1063,6 +1066,12 @@ const ProjectsPage = () => {
   useEffect(() => {
     setIsProjectListCollapsed(Boolean(selectedProject));
   }, [selectedProject?._id]);
+
+  useEffect(() => {
+    if (!isProjectListCollapsed) {
+      selectedProjectCardRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [isProjectListCollapsed, selectedProject?._id]);
 
   const isSelectedProjectDeleteConfirmationValid =
     Boolean(selectedProject?.name) &&
@@ -2073,8 +2082,7 @@ const ProjectsPage = () => {
           id="projects-panel"
           role="tabpanel"
         >
-          {!isProjectListCollapsed ? (
-          <aside id="project-list-panel" aria-labelledby="project-list-title" className="flex h-[min(65dvh,640px)] min-h-[320px] min-w-0 flex-col overflow-hidden rounded-[20px] border border-slate-200/80 bg-white shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 lg:h-full lg:min-h-0">
+          <aside id="project-list-panel" aria-labelledby="project-list-title" className={cn("flex h-[min(65dvh,640px)] min-h-[320px] min-w-0 flex-col overflow-hidden rounded-[20px] border border-slate-200/80 bg-white shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 lg:h-full lg:min-h-0", isProjectListCollapsed && "hidden")}>
               <div className="shrink-0 space-y-3 px-4 pb-3 pt-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -2117,6 +2125,7 @@ const ProjectsPage = () => {
                   return (
                     <button
                       key={project._id}
+                      ref={isSelected ? selectedProjectCardRef : null}
                       className={`group flex min-h-[108px] w-full items-start gap-3 rounded-2xl border p-3 text-left shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 ${
                         isSelected
                           ? "border-[#B6D4FE] bg-[#E9F2FF] dark:border-blue-500/50 dark:bg-blue-950/50"
@@ -2183,7 +2192,6 @@ const ProjectsPage = () => {
               )}
             </div>
           </aside>
-          ) : null}
 
           <div className={cn("min-h-0 min-w-0 overflow-y-auto overscroll-contain md:max-h-[min(65dvh,640px)] lg:max-h-none", selectedProject && "space-y-4 pb-10 pr-1")}>
             {selectedProject ? (
@@ -2209,15 +2217,20 @@ const ProjectsPage = () => {
                               Projects / {selectedProject.name}
                             </p>
                             <Button
-                              className="h-8 shrink-0 rounded-lg px-2.5 text-xs"
+                              className="h-8 w-8 shrink-0 rounded-lg p-0"
                               type="button"
                               variant="outline"
                               aria-expanded={!isProjectListCollapsed}
+                              aria-label={isProjectListCollapsed ? "Expand projects list" : "Collapse projects list"}
                               aria-controls="project-list-panel"
+                              title={isProjectListCollapsed ? "Expand projects list" : "Collapse projects list"}
                               onClick={() => setIsProjectListCollapsed((collapsed) => !collapsed)}
                             >
-                              <FolderKanban className="h-3.5 w-3.5" />
-                              {isProjectListCollapsed ? "Projects" : "Hide list"}
+                              {isProjectListCollapsed ? (
+                                <ChevronRight className="h-4 w-4" />
+                              ) : (
+                                <ChevronLeft className="h-4 w-4" />
+                              )}
                             </Button>
                           </div>
                           <div className="flex min-w-0 flex-wrap items-center gap-2">

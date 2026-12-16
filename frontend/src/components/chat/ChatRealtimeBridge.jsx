@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useChatStore } from "@/lib/chatStore";
 import { getPageTitle } from "@/lib/pageTitle";
 import { getChatSocket } from "@/lib/socket";
+import { getChatPushPublicKey, saveChatPushSubscription } from "@/lib/api";
 
 const NOTIFICATION_SOUND_URL = `${import.meta.env.BASE_URL}audio/notification.mp3`;
 const NOTIFICATION_ICON_URL = `${import.meta.env.BASE_URL}icons/icon-192x192.png`;
@@ -37,6 +38,12 @@ const getMessagePreview = (message) => {
   return Array.isArray(message?.attachments) && message.attachments.length
     ? "Sent an attachment"
     : "Sent a message";
+};
+
+const decodePushPublicKey = (encodedKey) => {
+  const base64 = String(encodedKey || "").replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+  return Uint8Array.from(window.atob(padded), (character) => character.charCodeAt(0));
 };
 
 const ChatRealtimeBridge = () => {
@@ -76,11 +83,46 @@ const ChatRealtimeBridge = () => {
     setCurrentUserId(currentUserId);
   }, [currentUserId, setCurrentUserId]);
 
-  // Request browser notification permission once user is authenticated
+  // Register this device for Web Push so chat messages can arrive when the app is closed.
   useEffect(() => {
-    if (token && "Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
+    if (!token || !("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+      return;
     }
+
+    let cancelled = false;
+    const enableChatPush = async () => {
+      try {
+        const permission = Notification.permission === "default"
+          ? await Notification.requestPermission()
+          : Notification.permission;
+
+        if (cancelled || permission !== "granted") return;
+
+        const serviceWorkerUrl = new URL(`${import.meta.env.BASE_URL}sw.js`, window.location.origin);
+        const registration = await navigator.serviceWorker.register(serviceWorkerUrl);
+        const publicKey = await getChatPushPublicKey();
+        if (cancelled || !publicKey) return;
+
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: decodePushPublicKey(publicKey),
+          });
+        }
+
+        if (!cancelled) {
+          await saveChatPushSubscription(subscription.toJSON());
+        }
+      } catch (error) {
+        console.warn("Unable to enable chat push notifications:", error?.message || error);
+      }
+    };
+
+    void enableChatPush();
+    return () => {
+      cancelled = true;
+    };
   }, [token]);
 
   // Restore document title when user focuses back to the tab

@@ -1666,6 +1666,20 @@ const sendBugAssignmentEmail = async (emails, bug, options = {}) => {
     `Link: ${bugUrl}`,
   ].join("\n");
 
+  // Tester bug assignments are sent from the active workspace sender (for
+  // example, the administrator's configured mail account), rather than
+  // requiring each tester to maintain a personal SMTP configuration.
+  if (options.useWorkspaceSender) {
+    return sendWorkspaceEmail({
+      workspaceId: options.workspaceId,
+      tenantId: options.tenantId,
+      to: emails,
+      subject,
+      html,
+      text,
+    });
+  }
+
   if (options.preferredSenderUserId || options.strictSenderUserId) {
     return sendPreferredUserNotificationEmail({
       senderUserId: options.preferredSenderUserId || options.strictSenderUserId,

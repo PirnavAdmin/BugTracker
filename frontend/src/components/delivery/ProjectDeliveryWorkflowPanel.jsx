@@ -278,10 +278,10 @@ export const QAGitActivityPanel = ({
             </div>
             <select
               className="h-9 rounded-xl border border-violet-200 bg-white/90 px-3 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-300 focus:ring-2 focus:ring-blue-500/20"
-              value={selectedRow?.id || ""}
+              value={selectedId}
               onChange={(event) => onSelectProject?.(event.target.value)}
             >
-              <option value="">All Projects</option>
+              <option value="" disabled>Select Project</option>
               {visibleActivityRows.map((row) => (
                 <option key={row.id} value={row.id}>
                   {row.activity.projectName}

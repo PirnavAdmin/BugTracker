@@ -16,6 +16,7 @@ const {
 } = require("./controllers/chat.controller");
 const { setPresence } = require("./services/presenceService");
 const { notifyGroupMeetingStarted } = require("./services/notificationService");
+const { sendChatPushNotifications } = require("./services/chatPushService");
 const { normalizeWorkspaceId } = require("./utils/workspace");
 const { hasAdminAccess } = require("./utils/roles");
 
@@ -482,14 +483,12 @@ const setupChatSocket = (server) => {
           });
           return;
         }
-        const participantRooms = (conversation.participants || [])
-          .map((participant) => userRoomName(objectIdString(participant)))
-          .filter(Boolean);
-
-        io.to([roomName(conversation._id), ...participantRooms]).emit(
-          "receive_message",
-          eventPayload
-        );
+        emitConversationMessage({
+          conversationId: conversation._id,
+          conversation: eventPayload.conversation,
+          message,
+          tempId: payload.tempId || null,
+        });
         callback?.({
           ok: true,
           ...eventPayload,
@@ -1635,6 +1634,7 @@ const emitConversationMessage = ({
   conversationId,
   conversation = null,
   message = null,
+  tempId = null,
 }) => {
   if (!socketServer || !conversationId || !message) {
     return false;
@@ -1648,7 +1648,25 @@ const emitConversationMessage = ({
     message,
     conversationId: objectIdString(conversationId),
     conversation,
+    ...(tempId ? { tempId } : {}),
   });
+
+  if (!message.isMessageRequest && message.metadata?.type !== "meeting") {
+    const senderId = objectIdString(message.senderId || message.sender || message.userId);
+    const workspaceId = normalizeWorkspaceId(conversation?.workspaceId);
+    void sendChatPushNotifications({
+      workspaceId,
+      recipientIds: (conversation?.participants || []).map(objectIdString),
+      senderId,
+      senderName: message.senderId?.name || message.sender?.name || "New message",
+      conversationId: objectIdString(conversationId),
+      conversationName: conversation?.name || "PLUXCODE Chat",
+      messagePreview: message.message || (message.attachments?.length ? "Sent an attachment" : "Sent a message"),
+      isOnline: (userId) => isUserOnline(workspaceId, userId),
+    }).catch((error) => {
+      console.warn("[chat-push] Unable to deliver chat notifications:", error?.message || error);
+    });
+  }
 
   return true;
 };

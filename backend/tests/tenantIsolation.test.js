@@ -1160,8 +1160,8 @@ test("buildProjectAccessQuery does not grant non-Admin roles project access from
       });
 
       if (role === "Tester") {
-        assert.equal(query.$or, undefined);
-        assert.deepEqual(query._id, { $in: [] });
+        assert.deepEqual(query.$or, [{ _id: { $in: [] } }]);
+        assert.equal(query._id, undefined);
       } else {
         assert.equal(
           query.$or.some((clause) => Object.prototype.hasOwnProperty.call(clause, "createdBy")),

@@ -690,6 +690,7 @@ const TesterDashboardPage = () => {
       return "";
     }
   });
+  const [selectedQaGitActivityProjectId, setSelectedQaGitActivityProjectId] = useState("");
   const [selectedTestingModule, setSelectedTestingModule] = useState(() => {
     try {
       return window.localStorage.getItem(`curecode_selected_testing_module_${testerId}`) || "";
@@ -1665,9 +1666,10 @@ const TesterDashboardPage = () => {
           {selectedQaProject && (
             <QAGitActivityPanel
               projects={qaProjects}
-              selectedProject={selectedQaProject}
+              selectedProject={qaProjects.find((project) => project.id === selectedQaGitActivityProjectId) || null}
               onSelectProject={(projectId) => {
                 if (projectId) {
+                  setSelectedQaGitActivityProjectId(projectId);
                   setSelectedQaProjectId(projectId);
                 }
               }}

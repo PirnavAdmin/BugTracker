@@ -56,15 +56,23 @@ test("tester project access combines team memberships and direct assignments", a
     const secondQuery = await buildProjectAccessQuery(secondUser);
 
     assert.deepEqual(await getProjectIdsForTester(firstUser), ["project-team", "project-one"]);
-    assert.deepEqual(firstQuery._id, { $in: ["project-team", "project-one"] });
-    assert.deepEqual(secondQuery._id, { $in: ["project-two"] });
-    assert.equal(firstQuery.$or, undefined);
-    assert.equal(secondQuery.$or, undefined);
+    assert.deepEqual(firstQuery.$or, [{ _id: { $in: ["project-team", "project-one"] } }]);
+    assert.deepEqual(secondQuery.$or, [{ _id: { $in: ["project-two"] } }]);
+    assert.equal(firstQuery._id, undefined);
+    assert.equal(secondQuery._id, undefined);
     assert.equal(seenTeamMemberFilters[0].userId, testerOne);
     assert.equal(seenMemberFilters[0].userId, testerOne);
     assert.equal(seenMemberFilters[1].userId, testerTwo);
     assert.equal(seenProjectFilters[0].workspaceId, "workspace-a");
     assert.equal(seenProjectFilters[0].tenantId, "TENANT-A");
+
+    // Merging the tester access filter after a specific _id must preserve the requested project _id.
+    const mergedProjectFilter = {
+      _id: "project-one",
+      ...firstQuery,
+    };
+    assert.equal(mergedProjectFilter._id, "project-one");
+    assert.deepEqual(mergedProjectFilter.$or, [{ _id: { $in: ["project-team", "project-one"] } }]);
   } finally {
     ProjectMember.find = originalMemberFind;
     Project.find = originalProjectFind;
