@@ -1064,6 +1064,50 @@ const AdminBugsPage = () => {
       (filters.projectId === ALL_PROJECTS_VALUE || Boolean(selectedProject)),
   });
 
+  const {
+    data: triageBugsData,
+  } = useQuery({
+    queryKey: [
+      "bugs",
+      "triage",
+      cacheScope,
+      filters.projectId,
+      filters.teamId,
+      filters.testerId,
+      filters.developerId,
+      filters.severity,
+      filters.priority,
+      filters.dateFrom,
+      filters.dateTo,
+      debouncedSearch,
+      triagePage,
+    ],
+    queryFn: () =>
+      fetchBugs({
+        paginate: true,
+        page: triagePage,
+        limit: 6,
+        projectId: filters.projectId === ALL_PROJECTS_VALUE ? "" : filters.projectId,
+        teamId: filters.teamId,
+        testerId: filters.testerId,
+        developerId: filters.developerId,
+        severity: filters.severity,
+        priority: filters.priority,
+        status: "all",
+        sprintId: "all",
+        epicId: "all",
+        bucket: "triage",
+        lifecycle: "all",
+        filter: "all",
+        dateFrom: filters.dateFrom,
+        dateTo: filters.dateTo,
+        search: debouncedSearch.trim(),
+        sortBy,
+      }),
+    enabled:
+      (filters.projectId === ALL_PROJECTS_VALUE || Boolean(selectedProject)),
+  });
+
   const bugs = useMemo(
     () => (Array.isArray(bugsData) ? bugsData : bugsData?.bugs || []),
     [bugsData]
@@ -1380,34 +1424,28 @@ const AdminBugsPage = () => {
     };
 
   const triageBugs = useMemo(
-    () =>
-      filteredBugs.filter((bugIssue) => {
-        const status = normalizeBugStatusForIssue(bugIssue);
-        const developer = getBugDeveloper(bugIssue);
-
-        return (
-          [ISSUE_STATUS.NEW, ISSUE_STATUS.NEEDS_TRIAGE, ISSUE_STATUS.TRIAGED, ISSUE_STATUS.OPEN].includes(status) ||
-          !resolveUserId(developer)
-        );
-      }),
-    [filteredBugs]
+    () => (Array.isArray(triageBugsData) ? triageBugsData : triageBugsData?.bugs || []),
+    [triageBugsData]
   );
   const triagePageSize = 6;
   const triagePagination = useMemo(() => {
-    const total = triageBugs.length;
+    const triageTotalFromSummary = Number.isFinite(Number(summary?.triage))
+      ? Number(summary.triage)
+      : null;
+    const apiTotal = Number(triageBugsData?.pagination?.total);
+    const total = triageTotalFromSummary ?? (Number.isFinite(apiTotal) ? apiTotal : triageBugs.length);
     const totalPages = Math.max(1, Math.ceil(total / triagePageSize));
     const safePage = Math.min(triagePage, totalPages);
-    const fromIndex = (safePage - 1) * triagePageSize;
 
     return {
       page: safePage,
       total,
       totalPages,
-      from: total ? fromIndex + 1 : 0,
-      to: Math.min(fromIndex + triagePageSize, total),
-      items: triageBugs.slice(fromIndex, fromIndex + triagePageSize),
+      from: total ? (safePage - 1) * triagePageSize + 1 : 0,
+      to: total ? Math.min(safePage * triagePageSize, total) : 0,
+      items: triageBugs,
     };
-  }, [triageBugs, triagePage]);
+  }, [summary?.triage, triageBugs, triageBugsData?.pagination?.total, triagePage]);
 
   useEffect(() => {
     if (triagePage > triagePagination.totalPages) {

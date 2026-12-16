@@ -2826,6 +2826,18 @@ const getBugListSummary = async (query) => {
     (status) => status !== ISSUE_STATUS.REOPEN
   );
   const countFacet = (match = {}) => [{ $match: match }, { $count: "count" }];
+  const unassignedBugCondition = {
+    $and: [
+      { $or: [{ assignee: null }, { assignee: { $exists: false } }] },
+      { $or: [{ assignedDeveloperId: null }, { assignedDeveloperId: { $exists: false } }] },
+      {
+        $or: [
+          { "bugDetails.developerLead": null },
+          { "bugDetails.developerLead": { $exists: false } },
+        ],
+      },
+    ],
+  };
   const [facets = {}] = await Issue.aggregate([
     { $match: query },
     {
@@ -2841,16 +2853,11 @@ const getBugListSummary = async (query) => {
         }),
         assigned: countFacet({ status: ISSUE_STATUS.ASSIGNED }),
         critical: countFacet(buildCriticalIssueCondition()),
-        unassigned: countFacet({
-          $and: [
-            { $or: [{ assignee: null }, { assignee: { $exists: false } }] },
-            { $or: [{ assignedDeveloperId: null }, { assignedDeveloperId: { $exists: false } }] },
-            {
-              $or: [
-                { "bugDetails.developerLead": null },
-                { "bugDetails.developerLead": { $exists: false } },
-              ],
-            },
+        unassigned: countFacet(unassignedBugCondition),
+        triage: countFacet({
+          $or: [
+            { status: { $in: [BUG_STATUS.NEW, BUG_STATUS.NEEDS_TRIAGE, BUG_STATUS.TRIAGED, BUG_STATUS.OPEN] } },
+            unassignedBugCondition,
           ],
         }),
         inProgress: countFacet({ status: ISSUE_STATUS.IN_PROGRESS }),
@@ -2874,6 +2881,7 @@ const getBugListSummary = async (query) => {
   const assigned = getFacetCount("assigned");
   const critical = getFacetCount("critical");
   const unassigned = getFacetCount("unassigned");
+  const triage = getFacetCount("triage");
   const inProgress = getFacetCount("inProgress");
   const reopened = getFacetCount("reopened");
   const readyForQa = getFacetCount("readyForQa");
@@ -2894,6 +2902,7 @@ const getBugListSummary = async (query) => {
     assigned,
     critical,
     unassigned,
+    triage,
     inProgress,
     reopened,
     readyForQa,
@@ -3241,6 +3250,24 @@ const buildIssueQueryFromRequest = async (
 
     if (bucketMode === "other") {
       addAndCondition(query, buildOtherBugCondition());
+    } else if (bucketMode === "triage") {
+      addAndCondition(query, {
+        $or: [
+          { status: { $in: [BUG_STATUS.NEW, BUG_STATUS.NEEDS_TRIAGE, BUG_STATUS.TRIAGED, BUG_STATUS.OPEN] } },
+          {
+            $and: [
+              { $or: [{ assignee: null }, { assignee: { $exists: false } }] },
+              { $or: [{ assignedDeveloperId: null }, { assignedDeveloperId: { $exists: false } }] },
+              {
+                $or: [
+                  { "bugDetails.developerLead": null },
+                  { "bugDetails.developerLead": { $exists: false } },
+                ],
+              },
+            ],
+          },
+        ],
+      });
     } else if (!["true", "1", "available", "unassigned"].includes(bucketMode)) {
       res.status(400);
       throw new Error("Invalid bucket filter");
@@ -3253,6 +3280,25 @@ const buildIssueQueryFromRequest = async (
         status: { $in: AVAILABLE_BUG_QUEUE_STATUSES },
       });
     }
+  }
+  if (String(req.query.triage || "").trim().toLowerCase() === "true") {
+    addAndCondition(query, {
+      $or: [
+        { status: { $in: [BUG_STATUS.NEW, BUG_STATUS.NEEDS_TRIAGE, BUG_STATUS.TRIAGED, BUG_STATUS.OPEN] } },
+        {
+          $and: [
+            { $or: [{ assignee: null }, { assignee: { $exists: false } }] },
+            { $or: [{ assignedDeveloperId: null }, { assignedDeveloperId: { $exists: false } }] },
+            {
+              $or: [
+                { "bugDetails.developerLead": null },
+                { "bugDetails.developerLead": { $exists: false } },
+              ],
+            },
+          ],
+        },
+      ],
+    });
   }
 
   if (req.query.epicId && req.query.epicId !== "all") {
