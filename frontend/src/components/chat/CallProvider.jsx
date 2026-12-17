@@ -541,6 +541,7 @@ export const CallProvider = ({ children }) => {
   const [callSetup, setCallSetup] = useState(null);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [peerStatuses, setPeerStatuses] = useState({});
+  const [activeSpeakers, setActiveSpeakers] = useState({});
   const peersRef = useRef(new Map());
   const pendingCandidatesRef = useRef(new Map());
   const processedCandidatesRef = useRef(new Map());
@@ -569,6 +570,15 @@ export const CallProvider = ({ children }) => {
   useEffect(() => {
     activeCallRef.current = activeCall;
   }, [activeCall]);
+
+  useEffect(() => {
+    if (!error) {
+      return undefined;
+    }
+
+    const timeoutId = window.setTimeout(() => setError(""), 5000);
+    return () => window.clearTimeout(timeoutId);
+  }, [error]);
 
   const updateRemoteStream = useCallback((userId, stream) => {
     const normalizedUserId = String(userId);
@@ -1310,7 +1320,11 @@ export const CallProvider = ({ children }) => {
             callStartPendingRef.current = false;
             if (!response?.ok) {
               stopStreams();
-              setError(response?.error || "Unable to start call.");
+              setError(
+                response?.error === "Conversation not found or inaccessible"
+                  ? "This conversation is no longer available. Reopen Chat and choose an accessible conversation."
+                  : response?.error || "Unable to start call."
+              );
             }
           }
         );
@@ -2287,6 +2301,42 @@ export const CallProvider = ({ children }) => {
     });
   }, [isMuted]);
 
+  useEffect(() => {
+    if (!activeCall) {
+      setActiveSpeakers({});
+      return undefined;
+    }
+
+    let checking = false;
+    const checkSpeakers = async () => {
+      if (checking) return;
+      checking = true;
+      const nextSpeakers = {};
+      await Promise.all(Array.from(peersRef.current.entries()).map(async ([userId, peer]) => {
+        try {
+          const stats = await peer.getStats();
+          stats.forEach((report) => {
+            if (
+              report.type === "inbound-rtp" &&
+              (report.kind || report.mediaType) === "audio" &&
+              report.audioLevel > 0.035
+            ) {
+              nextSpeakers[userId] = true;
+            }
+          });
+        } catch {
+          // A peer can close while its audio level is being sampled.
+        }
+      }));
+      setActiveSpeakers(nextSpeakers);
+      checking = false;
+    };
+
+    const intervalId = window.setInterval(checkSpeakers, 300);
+    void checkSpeakers();
+    return () => window.clearInterval(intervalId);
+  }, [activeCall]);
+
   const value = useMemo(
     () => ({
       activeCall,
@@ -2395,9 +2445,13 @@ export const CallProvider = ({ children }) => {
           "relative overflow-hidden rounded-lg border bg-slate-800 shadow-lg",
           featured ? "min-h-full" : compact ? "min-h-[150px]" : "min-h-[210px]",
           stageTileCount === 1 && !compact && !featured && "min-h-full",
-          raisedHands[userId] || ["connected", "completed"].includes(peerStatuses[userId])
-            ? "border-emerald-300/70"
-            : "border-white/10"
+          activeSpeakers[userId]
+            ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-emerald-400/20"
+            : screenSharers[userId]
+              ? "border-violet-400 ring-2 ring-violet-400/70"
+              : raisedHands[userId] || ["connected", "completed"].includes(peerStatuses[userId])
+                ? "border-emerald-300/70"
+                : "border-white/10"
         )}
       >
         <RemoteMedia
@@ -2424,7 +2478,11 @@ export const CallProvider = ({ children }) => {
             compact ? "right-2 top-2 text-[9px]" : "right-3 top-3 text-[10px]"
           )}
         >
-          {screenSharers[userId] ? "Sharing" : getConnectionLabel(userId)}
+          {screenSharers[userId]
+            ? "Sharing"
+            : activeSpeakers[userId]
+              ? "Speaking"
+              : getConnectionLabel(userId)}
         </span>
         {raisedHands[userId] ? (
           <span
@@ -2855,10 +2913,14 @@ export const CallProvider = ({ children }) => {
                         className={cn(
                           "relative min-h-[210px] overflow-hidden rounded-[22px] border bg-slate-800 shadow-lg transition-all duration-300",
                           stageTileCount === 1 && "min-h-full",
-                          raisedHands[userId] ||
-                            ["connected", "completed"].includes(peerStatuses[userId])
-                            ? "border-emerald-300/70"
-                            : "border-white/10"
+                          activeSpeakers[userId]
+                            ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-emerald-400/20"
+                            : screenSharers[userId]
+                              ? "border-violet-400 ring-2 ring-violet-400/70"
+                              : raisedHands[userId] ||
+                                  ["connected", "completed"].includes(peerStatuses[userId])
+                                ? "border-emerald-300/70"
+                                : "border-white/10"
                         )}
                       >
                         <RemoteMedia
@@ -2875,8 +2937,15 @@ export const CallProvider = ({ children }) => {
                             {screenSharers[userId] ? <MonitorUp className="h-3.5 w-3.5" /> : null}
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="rounded-full bg-black/55 px-2 py-1 text-[10px] font-black uppercase text-white/70">
-                              {getConnectionLabel(userId)}
+                            <span className={cn(
+                              "rounded-full px-2 py-1 text-[10px] font-black uppercase",
+                              screenSharers[userId]
+                                ? "bg-violet-300 text-violet-950"
+                                : activeSpeakers[userId]
+                                  ? "bg-emerald-300 text-emerald-950"
+                                  : "bg-black/55 text-white/70"
+                            )}>
+                              {screenSharers[userId] ? "Sharing" : activeSpeakers[userId] ? "Speaking" : getConnectionLabel(userId)}
                             </span>
                             {raisedHands[userId] ? (
                               <span className="rounded-full bg-amber-400 px-2 py-1 text-[10px] font-black uppercase text-slate-950">

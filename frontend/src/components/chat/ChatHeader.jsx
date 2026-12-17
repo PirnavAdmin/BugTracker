@@ -133,6 +133,9 @@ const ChatHeader = memo(
       }
     };
     const [isParticipantsOpen, setIsParticipantsOpen] = useState(false);
+    const [isAddingParticipantsOpen, setIsAddingParticipantsOpen] = useState(false);
+    const participantsTriggerRef = useRef(null);
+    const participantsPanelRef = useRef(null);
     const [isMeetMenuOpen, setIsMeetMenuOpen] = useState(false);
     const meetTriggerRef = useRef(null);
     const [participantQuery, setParticipantQuery] = useState("");
@@ -186,16 +189,6 @@ const ChatHeader = memo(
         ),
       [currentUserId, participantIds, participantResults]
     );
-    const participantStatusText = participantActionError
-      ? participantActionError
-      : !canManageParticipants
-        ? "Participants for workspace channels are managed from their project or team."
-        : removingParticipantId
-          ? "Updating participants..."
-          : selectedParticipantIds.length
-            ? `${selectedParticipantIds.length} participant(s) selected`
-            : "Search workspace users to add them to this custom chat.";
-
     const handleTogglePreference = (field) => {
       if (!conversation || !onToggleConversationPreference) {
         return;
@@ -213,11 +206,40 @@ const ChatHeader = memo(
 
     useEffect(() => {
       setIsActionsMenuOpen(false);
+      setIsParticipantsOpen(false);
+      setIsAddingParticipantsOpen(false);
       setRenameDialog(null);
       setRenameError("");
       setClearDialogConversation(null);
       setClearError("");
     }, [conversation?._id]);
+
+    useEffect(() => {
+      if (!isParticipantsOpen) return undefined;
+
+      const handlePointerDown = (event) => {
+        if (
+          participantsPanelRef.current?.contains(event.target) ||
+          participantsTriggerRef.current?.contains(event.target)
+        ) return;
+        setIsParticipantsOpen(false);
+        setIsAddingParticipantsOpen(false);
+      };
+      const handleKeyDown = (event) => {
+        if (event.key === "Escape") {
+          setIsParticipantsOpen(false);
+          setIsAddingParticipantsOpen(false);
+          participantsTriggerRef.current?.focus({ preventScroll: true });
+        }
+      };
+
+      document.addEventListener("pointerdown", handlePointerDown);
+      document.addEventListener("keydown", handleKeyDown);
+      return () => {
+        document.removeEventListener("pointerdown", handlePointerDown);
+        document.removeEventListener("keydown", handleKeyDown);
+      };
+    }, [isParticipantsOpen]);
 
     useEffect(() => {
       if (!isParticipantsOpen) {
@@ -289,6 +311,7 @@ const ChatHeader = memo(
         setSelectedParticipantIds([]);
         setParticipantQuery("");
         setParticipantResults([]);
+        setIsAddingParticipantsOpen(false);
       } catch (error) {
         setParticipantActionError(
           error?.response?.data?.message || error?.message || "Unable to add participants."
@@ -544,13 +567,161 @@ const ChatHeader = memo(
           ) : null}
 
           {conversation?.type !== "direct" ? (
-            <Button type="button" variant="ghost" className="h-9 shrink-0 gap-1.5 rounded-2xl border border-white/70 px-2.5 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900" onClick={() => setIsParticipantsOpen(true)} title="View and add participants" aria-label={`View and add participants (${participants.length})`}>
-              <span className="relative inline-flex h-5 w-5 items-center justify-center">
+            <>
+              <Button
+                ref={participantsTriggerRef}
+                type="button"
+                variant="ghost"
+                className={cn(
+                  "h-9 shrink-0 gap-1.5 rounded-2xl border border-white/70 px-2.5 text-slate-600 shadow-sm hover:bg-slate-50 hover:text-slate-900",
+                  isParticipantsOpen && "bg-slate-100 text-slate-900"
+                )}
+                onClick={() => {
+                  setIsParticipantsOpen((open) => !open);
+                  setIsAddingParticipantsOpen(false);
+                }}
+                title="View and add participants"
+                aria-label={`View participants (${participants.length})`}
+                aria-expanded={isParticipantsOpen}
+                aria-haspopup="dialog"
+              >
                 <UsersRound className="h-5 w-5" />
-                <CirclePlus className="absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200" />
-              </span>
-              <span className="min-w-[1ch] text-xs font-semibold tabular-nums">{participants.length}</span>
-            </Button>
+                <span className="min-w-[1ch] text-xs font-semibold tabular-nums">{participants.length}</span>
+              </Button>
+              {isParticipantsOpen ? (
+                <section
+                  ref={participantsPanelRef}
+                  role="dialog"
+                  aria-label={`${title} participants`}
+                  className="absolute right-0 top-full z-[60] mt-2 flex max-h-[min(75vh,620px)] w-[min(360px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+                >
+                  <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100">People ({participants.length})</p>
+                    <p className="mt-0.5 truncate text-xs text-slate-500">{title}</p>
+                  </div>
+                  <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                    {participants.map((participant) => (
+                      <div
+                        key={getId(participant)}
+                        className="flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                      >
+                        <div className="relative shrink-0">
+                          <UserAvatar
+                            user={participant}
+                            className="h-10 w-10 rounded-full"
+                            fallbackClassName="text-sm"
+                          />
+                          <ChatPresenceIndicator
+                            userId={getId(participant)}
+                            isOnline={onlineUsers.includes(getId(participant))}
+                            className="absolute -bottom-0.5 -right-0.5 rounded-full bg-white p-0.5 dark:bg-slate-900"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                            {participant?.name || "Participant"}
+                            {getId(participant) === String(currentUserId) ? " (You)" : ""}
+                          </p>
+                          <p className="truncate text-xs text-slate-500">
+                            {participant?.email || participant?.role || "Workspace member"}
+                          </p>
+                        </div>
+                        {canManageParticipants && getId(participant) !== String(currentUserId) ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 shrink-0 px-2 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                            onClick={() => handleRemoveParticipant(getId(participant))}
+                            disabled={removingParticipantId === getId(participant)}
+                          >
+                            {removingParticipantId === getId(participant) ? "Removing…" : "Remove"}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ))}
+                    {!participants.length ? (
+                      <p className="px-3 py-6 text-center text-sm text-slate-500">No participants found.</p>
+                    ) : null}
+                  </div>
+                  {canManageParticipants ? (
+                    <div className="border-t border-slate-100 p-2.5 dark:border-slate-800">
+                      {!isAddingParticipantsOpen ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-10 w-full justify-start gap-2 rounded-xl px-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                          onClick={() => setIsAddingParticipantsOpen(true)}
+                        >
+                          <CirclePlus className="h-4 w-4" /> Add people
+                        </Button>
+                      ) : (
+                        <div className="space-y-2">
+                          <Input
+                            value={participantQuery}
+                            onChange={(event) => setParticipantQuery(event.target.value)}
+                            placeholder="Search workspace users"
+                            aria-label="Search workspace users to add"
+                            autoFocus
+                          />
+                          {isSearchingParticipants ? (
+                            <p className="text-xs font-medium text-slate-500">Searching…</p>
+                          ) : null}
+                          {availableParticipantResults.length ? (
+                            <div className="max-h-40 space-y-1 overflow-y-auto">
+                              {availableParticipantResults.map((user) => {
+                                const userId = getId(user);
+                                const isSelected = selectedParticipantIds.includes(userId);
+                                return (
+                                  <button
+                                    key={userId}
+                                    type="button"
+                                    onClick={() => toggleParticipantSelection(userId)}
+                                    className={cn(
+                                      "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800",
+                                      isSelected && "bg-blue-50 dark:bg-blue-950/40"
+                                    )}
+                                  >
+                                    <UserAvatar user={user} className="h-8 w-8 rounded-full" fallbackClassName="text-xs" />
+                                    <span className="min-w-0 flex-1 truncate text-sm text-slate-800 dark:text-slate-100">
+                                      {user?.name || user?.email || "Workspace member"}
+                                    </span>
+                                    <span className="text-xs font-semibold text-blue-600">{isSelected ? "Selected" : "Add"}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : participantQuery.trim().length >= 2 && !isSearchingParticipants ? (
+                            <p className="text-xs text-slate-500">No new workspace users found for this search.</p>
+                          ) : null}
+                          {participantActionError ? (
+                            <p role="alert" className="text-xs text-rose-600">{participantActionError}</p>
+                          ) : null}
+                          <div className="flex items-center justify-between gap-2 pt-1">
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setIsAddingParticipantsOpen(false)}>Cancel</Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={!selectedParticipantIds.length || isSavingParticipants}
+                              onClick={handleAddParticipants}
+                            >
+                              {isSavingParticipants ? "Adding…" : `Add${selectedParticipantIds.length ? ` (${selectedParticipantIds.length})` : ""}`}
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="border-t border-slate-100 px-3 py-2.5 text-xs text-slate-500 dark:border-slate-800">
+                      Participants for workspace channels are managed from their project or team.
+                    </p>
+                  )}
+                  {participantActionError && !canManageParticipants ? (
+                    <p role="alert" className="px-3 pb-2 text-xs text-rose-600">{participantActionError}</p>
+                  ) : null}
+                </section>
+              ) : null}
+            </>
           ) : null}
 
           {isSearchOpen ? (
@@ -708,132 +879,6 @@ const ChatHeader = memo(
               </DialogFooter>
             </DialogContent>
           </Dialog>
-          {conversation?.type !== "direct" ? (
-            <Dialog open={isParticipantsOpen} onOpenChange={setIsParticipantsOpen}>
-              <DialogContent className="max-w-lg">
-                <DialogHeader>
-                  <DialogTitle>{title} participants</DialogTitle>
-                  <DialogDescription>
-                    View participants in this {conversation?.channelType || "group"} chat.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="max-h-[420px] space-y-3 overflow-y-auto pr-1">
-                  {participants.map((participant) => (
-                    <div
-                      key={getId(participant)}
-                      className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3"
-                    >
-                      <UserAvatar
-                        user={participant}
-                        className="h-11 w-11 rounded-2xl border border-white"
-                        fallbackClassName="text-sm"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-slate-900">
-                          {participant?.name || "Participant"}
-                        </p>
-                        <p className="truncate text-xs font-medium text-slate-500">
-                          {participant?.email || participant?.role || "Workspace member"}
-                        </p>
-                      </div>
-                      {canManageParticipants && getId(participant) !== String(currentUserId) ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="shrink-0 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                          onClick={() => handleRemoveParticipant(getId(participant))}
-                          disabled={removingParticipantId === getId(participant)}
-                        >
-                          {removingParticipantId === getId(participant) ? "Removing..." : "Remove"}
-                        </Button>
-                      ) : null}
-                    </div>
-                  ))}
-                  {canManageParticipants ? (
-                    <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 p-3">
-                      <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                        <Search className="h-4 w-4 text-slate-500" />
-                        Add participants
-                      </div>
-                      <Input
-                        value={participantQuery}
-                        onChange={(event) => setParticipantQuery(event.target.value)}
-                        placeholder="Search workspace users"
-                        className="mt-3"
-                      />
-                      {isSearchingParticipants ? (
-                        <p className="mt-2 text-xs font-medium text-slate-500">Searching...</p>
-                      ) : null}
-                      {availableParticipantResults.length ? (
-                        <div className="mt-3 space-y-2">
-                          {availableParticipantResults.map((user) => {
-                            const userId = getId(user);
-                            const isSelected = selectedParticipantIds.includes(userId);
-
-                            return (
-                              <button
-                                key={userId}
-                                type="button"
-                                onClick={() => toggleParticipantSelection(userId)}
-                                className={cn(
-                                  "flex w-full items-center gap-3 rounded-2xl border px-3 py-2 text-left transition",
-                                  isSelected
-                                    ? "border-slate-400 bg-slate-100"
-                                    : "border-slate-200 bg-white hover:border-slate-300"
-                                )}
-                              >
-                                <UserAvatar
-                                  user={user}
-                                  className="h-10 w-10 rounded-2xl border border-white"
-                                  fallbackClassName="text-sm"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-sm font-bold text-slate-900">
-                                    {user?.name || "Workspace member"}
-                                  </p>
-                                  <p className="truncate text-xs font-medium text-slate-500">
-                                    {user?.email || user?.role || "Workspace member"}
-                                  </p>
-                                </div>
-                                <span
-                                  className={cn(
-                                    "rounded-full px-2 py-1 text-[11px] font-extrabold",
-                                    isSelected
-                                      ? "bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-sm"
-                                      : "bg-slate-100 text-slate-500"
-                                  )}
-                                >
-                                  {isSelected ? "Selected" : "Add"}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : participantQuery.trim().length >= 2 && !isSearchingParticipants ? (
-                        <p className="mt-2 text-xs font-medium text-slate-500">
-                          No new workspace users found for this search.
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <DialogFooter className="items-stretch sm:items-center sm:justify-between">
-                  <p className="text-xs font-medium text-slate-500">{participantStatusText}</p>
-                  <Button
-                    type="button"
-                    className="bg-slate-950 text-white hover:bg-slate-800"
-                    disabled={
-                      !canManageParticipants || !selectedParticipantIds.length || isSavingParticipants
-                    }
-                    onClick={handleAddParticipants}
-                  >
-                    {isSavingParticipants ? "Adding..." : "Add participants"}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          ) : null}
         </div>
       </header>
     );
