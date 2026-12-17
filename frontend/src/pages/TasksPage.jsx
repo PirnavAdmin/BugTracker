@@ -534,15 +534,30 @@ const TasksPage = () => {
               />
             )}
             {visibleTaskIssues.length ? (
-              <div className="mt-4 flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600 dark:text-slate-300">
-                <span>Rows per page</span>
-                <select aria-label="Tasks per page" className="field-select w-24" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>
-                  {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-                </select>
-                <span>{(currentTaskPage - 1) * pageSize + 1}–{Math.min(currentTaskPage * pageSize, visibleTaskIssues.length)} of {visibleTaskIssues.length}</span>
-                <Button type="button" size="sm" variant="outline" disabled={currentTaskPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</Button>
-                <span>Page {currentTaskPage} of {totalTaskPages}</span>
-                <Button type="button" size="sm" variant="outline" disabled={currentTaskPage >= totalTaskPages} onClick={() => setPage((value) => Math.min(totalTaskPages, value + 1))}>Next</Button>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="tasks-page-size" className="text-xs font-medium">Rows</label>
+                  <select
+                    id="tasks-page-size"
+                    aria-label="Tasks per page"
+                    className="h-8 w-[76px] rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shadow-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    value={pageSize}
+                    onChange={(event) => {
+                      setPageSize(Number(event.target.value));
+                      setPage(1);
+                    }}
+                  >
+                    {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {(currentTaskPage - 1) * pageSize + 1}–{Math.min(currentTaskPage * pageSize, visibleTaskIssues.length)} of {visibleTaskIssues.length}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" disabled={currentTaskPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</Button>
+                  <span className="whitespace-nowrap text-xs">Page {currentTaskPage} of {totalTaskPages}</span>
+                  <Button type="button" size="sm" variant="outline" disabled={currentTaskPage >= totalTaskPages} onClick={() => setPage((value) => Math.min(totalTaskPages, value + 1))}>Next</Button>
+                </div>
               </div>
             ) : null}
           </CardContent>

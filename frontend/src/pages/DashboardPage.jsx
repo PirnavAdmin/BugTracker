@@ -439,22 +439,6 @@ const ProjectDeliveryOverview = ({
             <option value="bugs-desc">Total Bugs</option>
             <option value="qa-desc">QA</option>
           </select>
-          <label className="flex h-8 items-center gap-1.5 rounded-full border border-white/70 bg-white/78 px-3 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-            <span>Rows</span>
-            <select
-              aria-label="Projects per page"
-              value={pageSize}
-              onChange={(event) => {
-                setPageSize(Number(event.target.value));
-                setPage(1);
-              }}
-              className="bg-transparent text-xs text-slate-700 outline-none dark:text-slate-200"
-            >
-              {[5, 10, 30, 50].map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
-            </select>
-          </label>
         </div>
       }
     >
@@ -542,6 +526,22 @@ const ProjectDeliveryOverview = ({
               {Math.min(startIndex + pageSize, projects.length)} of {projects.length} projects
             </p>
             <div className="flex items-center gap-2">
+              <label className="flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-3 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                <span>Rows</span>
+                <select
+                  aria-label="Projects per page"
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  className="bg-transparent text-xs text-slate-700 outline-none dark:text-slate-200"
+                >
+                  {[5, 10, 30, 50].map((size) => (
+                    <option key={size} value={size}>{size}</option>
+                  ))}
+                </select>
+              </label>
               <Button
                 type="button"
                 variant="outline"

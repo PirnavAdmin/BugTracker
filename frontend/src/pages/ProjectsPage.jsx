@@ -1064,10 +1064,6 @@ const ProjectsPage = () => {
   );
 
   useEffect(() => {
-    setIsProjectListCollapsed(Boolean(selectedProject));
-  }, [selectedProject?._id]);
-
-  useEffect(() => {
     if (!isProjectListCollapsed) {
       selectedProjectCardRef.current?.scrollIntoView({ block: "nearest" });
     }
@@ -2093,6 +2089,20 @@ const ProjectsPage = () => {
                       {filteredProjects.length} of {projects.length} projects
                     </p>
                   </div>
+                  {selectedProject ? (
+                    <Button
+                      className="h-8 w-8 shrink-0 rounded-lg p-0"
+                      type="button"
+                      variant="outline"
+                      aria-expanded={!isProjectListCollapsed}
+                      aria-label="Collapse projects list"
+                      aria-controls="project-list-panel"
+                      title="Collapse projects list"
+                      onClick={() => setIsProjectListCollapsed(true)}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                  ) : null}
                 </div>
 
                 <div className="relative">
@@ -2216,22 +2226,20 @@ const ProjectsPage = () => {
                             <p className="text-xs font-medium text-slate-500">
                               Projects / {selectedProject.name}
                             </p>
-                            <Button
-                              className="h-8 w-8 shrink-0 rounded-lg p-0"
-                              type="button"
-                              variant="outline"
-                              aria-expanded={!isProjectListCollapsed}
-                              aria-label={isProjectListCollapsed ? "Expand projects list" : "Collapse projects list"}
-                              aria-controls="project-list-panel"
-                              title={isProjectListCollapsed ? "Expand projects list" : "Collapse projects list"}
-                              onClick={() => setIsProjectListCollapsed((collapsed) => !collapsed)}
-                            >
-                              {isProjectListCollapsed ? (
+                            {isProjectListCollapsed ? (
+                              <Button
+                                className="h-8 w-8 shrink-0 rounded-lg p-0"
+                                type="button"
+                                variant="outline"
+                                aria-expanded={false}
+                                aria-label="Expand projects list"
+                                aria-controls="project-list-panel"
+                                title="Expand projects list"
+                                onClick={() => setIsProjectListCollapsed(false)}
+                              >
                                 <ChevronRight className="h-4 w-4" />
-                              ) : (
-                                <ChevronLeft className="h-4 w-4" />
-                              )}
-                            </Button>
+                              </Button>
+                            ) : null}
                           </div>
                           <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <h2 className="truncate text-2xl font-semibold tracking-tight text-slate-950">
