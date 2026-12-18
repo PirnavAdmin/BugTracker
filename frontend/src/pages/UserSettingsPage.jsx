@@ -464,7 +464,7 @@ const UserSettingsPage = () => {
           ? {
               ...data.invitedUser,
               emailSent: data.emailSent !== false,
-              temporaryPassword: data.temporaryPassword || "Curecode@123",
+              temporaryPassword: data.temporaryPassword || "Pluxcode@123",
               warning: data.warning || "",
             }
           : null

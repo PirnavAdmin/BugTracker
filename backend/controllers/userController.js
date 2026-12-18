@@ -32,8 +32,8 @@ const {
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MANAGED_USER_PAGE_SIZES = new Set([5, 10, 20, 50, 100]);
-const DEFAULT_IMPORTED_PASSWORD = "Curecode@123";
-const DEFAULT_INVITED_PASSWORD = "Curecode@123";
+const DEFAULT_IMPORTED_PASSWORD = "Pluxcode@123";
+const DEFAULT_INVITED_PASSWORD = "Pluxcode@123";
 const DEFAULT_IMPORTED_ROLE = "Developer";
 const normalizeRole = (value) => normalizeText(value);
 

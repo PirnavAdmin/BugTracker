@@ -2444,12 +2444,24 @@ const ProjectsPage = () => {
 
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {[
-                      { label: "Issues", value: selectedProjectIssues.length || selectedProject.issueCount || 0, helper: `${selectedProjectTasks.length} tasks / ${selectedProjectBugs.length} bugs`, Icon: Layers3, tone: "bg-blue-50 text-blue-600" },
-                      { label: "Members", value: selectedProjectMembers.length || getProjectMemberCount(selectedProject), helper: "Assigned people", Icon: Users2, tone: "bg-rose-50 text-rose-600" },
-                      { label: "Teams", value: selectedProjectTeams.length, helper: "Attached teams", Icon: Users2, tone: "bg-emerald-50 text-emerald-600" },
-                      { label: "Budget", value: formatBudget(selectedProject) === "-" ? "Not configured" : formatBudget(selectedProject), helper: "Planned spend", Icon: WalletCards, tone: "bg-violet-50 text-violet-600" },
-                    ].map(({ label, value, helper, Icon, tone }) => (
-                      <div key={label} className="flex min-w-0 items-center gap-3 rounded-[18px] border border-slate-200 bg-white p-4 shadow-sm">
+                      { label: "Issues", value: selectedProjectIssues.length || selectedProject.issueCount || 0, helper: `${selectedProjectTasks.length} tasks / ${selectedProjectBugs.length} bugs`, Icon: Layers3, tone: "bg-blue-50 text-blue-600", detail: "issues" },
+                      { label: "Members", value: selectedProjectMembers.length || getProjectMemberCount(selectedProject), helper: "Assigned people", Icon: Users2, tone: "bg-rose-50 text-rose-600", detail: "members" },
+                      { label: "Teams", value: selectedProjectTeams.length, helper: "Attached teams", Icon: Users2, tone: "bg-emerald-50 text-emerald-600", detail: "teams" },
+                      { label: "Budget", value: formatBudget(selectedProject) === "-" ? "Not configured" : formatBudget(selectedProject), helper: "Planned spend", Icon: WalletCards, tone: "bg-violet-50 text-violet-600", detail: "settings" },
+                    ].map(({ label, value, helper, Icon, tone, detail }) => (
+                      <button
+                        key={label}
+                        className="flex min-w-0 items-center gap-3 rounded-[18px] border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        type="button"
+                        aria-label={`Open project ${label.toLowerCase()}`}
+                        onClick={() => {
+                          setProjectPanelView("details");
+                          setProjectDetailView(detail === "settings" ? "overview" : detail);
+                          if (routeProjectId) {
+                            navigate(`/projects?projectId=${selectedProject._id}`);
+                          }
+                        }}
+                      >
                         <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${tone}`}>
                           <Icon className="h-6 w-6" />
                         </span>
@@ -2458,7 +2470,7 @@ const ProjectsPage = () => {
                           <p className="truncate text-base font-bold text-slate-950">{value}</p>
                           <p className="truncate text-xs text-slate-500">{helper}</p>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </>
@@ -2625,6 +2637,8 @@ const ProjectsPage = () => {
                             ? "Project Members"
                             : projectDetailView === "teams"
                               ? "Attached Teams"
+                              : projectDetailView === "issues"
+                                ? "Project Issues"
                               : "Project Details"}
                     </h3>
                     <p className="mt-1 text-sm text-slate-500">
@@ -2636,6 +2650,8 @@ const ProjectsPage = () => {
                             ? "All people available through project ownership and attached teams."
                             : projectDetailView === "teams"
                               ? "Workspace teams attached to this project."
+                              : projectDetailView === "issues"
+                                ? "All tasks and bugs assigned to this project."
                               : "Selected project summary, ownership, teams, and epics."}
                     </p>
                   </div>
@@ -2736,12 +2752,76 @@ const ProjectsPage = () => {
                                 </p>
                               </div>
                             </div>
+                            {team.members?.length ? (
+                              <div className="mt-4 border-t border-slate-100 pt-3">
+                                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                                  Team members
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {team.members.map((entry) => {
+                                    const member = entry?.user || entry?.userId || entry;
+                                    const memberId = resolveUserId(member);
+                                    return (
+                                      <span
+                                        key={memberId || member?.email || member?.name}
+                                        className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600"
+                                      >
+                                        {member?.name || member?.email || "Team member"}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : null}
                           </div>
                         ))
                       ) : (
                         <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-sm text-slate-500 md:col-span-2 xl:col-span-3">
                           No teams are attached to this project yet.
                         </div>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {projectDetailView === "issues" ? (
+                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                      {isSelectedProjectIssuesLoading ? (
+                        <div className="p-5 text-sm text-slate-500">Loading project issues...</div>
+                      ) : selectedProjectIssues.length ? (
+                        <div className="divide-y divide-slate-100">
+                          {selectedProjectIssues.map((issue) => {
+                            const issueType = normalizeIssueType(issue?.type, ISSUE_TYPES.TASK);
+                            const isBug = issueType === ISSUE_TYPES.BUG;
+                            const status = isBug
+                              ? getBugColumnKey(issue, DEVELOPER_BUG_COLUMNS)
+                              : getTaskBoardStatus(issue);
+                            return (
+                              <button
+                                key={issue._id}
+                                className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                                type="button"
+                                onClick={() => navigate(`/${isBug ? "bugs" : "tasks"}?projectId=${encodeURIComponent(selectedProject._id)}`)}
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-slate-950">
+                                    {issue.title || issue.summary || "Untitled work item"}
+                                  </span>
+                                  <span className="mt-1 block text-xs text-slate-500">
+                                    {isBug ? "Bug" : issueType === ISSUE_TYPES.SUB_TASK ? "Subtask" : "Task"}
+                                    {issue.assignee?.name || issue.assignedTo?.name
+                                      ? ` · ${issue.assignee?.name || issue.assignedTo?.name}`
+                                      : ""}
+                                  </span>
+                                </span>
+                                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                                  {issue.status || status || "Open"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="p-5 text-sm text-slate-500">No issues are linked to this project yet.</div>
                       )}
                     </div>
                   ) : null}

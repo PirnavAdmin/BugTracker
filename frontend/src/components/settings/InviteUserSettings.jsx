@@ -107,7 +107,7 @@ const InviteUserSettings = ({
   return (
   <SettingsPanel
     title="Invite User"
-    description="Create a workspace account for one teammate and assign their role upfront. Invited users get the default password Curecode@123."
+    description="Create a workspace account for one teammate and assign their role upfront. Invited users get the default password Pluxcode@123."
   >
     <div className="max-w-2xl space-y-5">
       <form className="space-y-4" noValidate onSubmit={handleSubmit}>
@@ -179,8 +179,8 @@ const InviteUserSettings = ({
         entries={recentInvite ? [recentInvite] : []}
         helperText={
           recentInvite?.emailSent === false
-            ? "The email was not delivered. Share the default password Curecode@123 with the user manually."
-            : "An invitation email was sent. The user can sign in with the default password Curecode@123."
+            ? "The email was not delivered. Share the default password Pluxcode@123 with the user manually."
+            : "An invitation email was sent. The user can sign in with the default password Pluxcode@123."
         }
       />
     </div>

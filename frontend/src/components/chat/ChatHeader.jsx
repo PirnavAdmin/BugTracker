@@ -340,7 +340,7 @@ const ChatHeader = memo(
     };
 
     return (
-      <header className="flex min-h-[86px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white/88 px-3 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-5">
+      <header className="relative z-20 flex min-h-[86px] shrink-0 flex-wrap items-center gap-3 border-b border-slate-200 bg-white/88 px-3 py-3 backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/90 sm:px-5">
         <Button
           type="button"
           variant="ghost"
