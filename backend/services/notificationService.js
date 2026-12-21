@@ -253,26 +253,24 @@ const notifyGroupChatUpdate = async ({
 };
 
 const notifyGroupMeetingStarted = async ({ conversation, actor, meetingId }) => {
-  const groupName = getConversationName(conversation);
-  const actorId = String(actor?._id || "");
   const recipientIds = Array.from(
     new Set(
       (conversation.participants || []).map((participant) =>
         String(participant?._id || participant || "")
       )
     )
-  ).filter((recipientId) => recipientId && recipientId !== actorId);
-  const text = `${actor?.name || "A teammate"} started a meeting.`;
+  ).filter(Boolean);
+  const actorName = actor?.name || "A teammate";
 
   return Promise.all(
     recipientIds.map(async (recipientId) => {
       const notification = await Notification.create({
         recipientId,
-        title: groupName,
+        title: actorName,
         actorId: actor?._id,
         conversationId: conversation._id,
         activityAction: "started a meeting",
-        text,
+        text: "Meeting started",
         type: "meeting",
         relatedId: meetingId,
         onModel: "ChatMeeting",
