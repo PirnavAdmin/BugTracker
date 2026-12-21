@@ -311,6 +311,14 @@ const ChatRealtimeBridge = () => {
         return;
       }
 
+      if (
+        getId(notification.actorId) === currentUserIdRef.current &&
+        !document.hidden &&
+        document.hasFocus()
+      ) {
+        return;
+      }
+
       const conversationId = getId(notification.conversationId);
       setToast({
         id: notification._id || notification.id || `meeting-${conversationId}-${Date.now()}`,
