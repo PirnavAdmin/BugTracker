@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -853,6 +853,8 @@ const AdminBugsPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const searchParamString = searchParams.toString();
+  const lastWrittenSearchRef = useRef(null);
+  const wasProjectsReadyRef = useRef(false);
   const [toast, setToast] = useState(null);
   const initialStatusQuery = normalizeStatusQueryValue(searchParams.get("status"));
   const initialDashboardFilter = getDashboardFilterQueryValue(
@@ -1173,12 +1175,26 @@ const AdminBugsPage = () => {
       return;
     }
 
+    const projectsJustLoaded = !wasProjectsReadyRef.current;
+    wasProjectsReadyRef.current = true;
+
+    if (
+      !projectsJustLoaded &&
+      lastWrittenSearchRef.current !== null &&
+      searchParamString === lastWrittenSearchRef.current
+    ) {
+      lastWrittenSearchRef.current = null;
+      return;
+    }
+
+    lastWrittenSearchRef.current = null;
+
     const currentParams = new URLSearchParams(searchParamString);
     const requestedProjectId = currentParams.get("projectId");
     const requestedProjectName = currentParams.get("project");
     const nextProjectId = resolveProjectFilterId(
       projects,
-      requestedProjectId || requestedProjectName || filters.projectId
+      requestedProjectId || requestedProjectName || ALL_PROJECTS_VALUE
     );
     const statusQuery = normalizeStatusQueryValue(currentParams.get("status"));
     const lifecycleQuery = normalizeLifecycleQueryValue(currentParams.get("lifecycle"));
@@ -1285,7 +1301,10 @@ const AdminBugsPage = () => {
       nextParams.delete("view");
     }
 
-    if (nextParams.toString() !== searchParams.toString()) {
+    const nextSearchString = nextParams.toString();
+
+    if (nextSearchString !== searchParams.toString()) {
+      lastWrittenSearchRef.current = nextSearchString;
       setSearchParams(nextParams, { replace: true });
     }
   }, [activeCardView, filters, page, pageSize, searchParams, setSearchParams, sortBy]);
@@ -1623,11 +1642,6 @@ const AdminBugsPage = () => {
     if (key !== "search") {
       setActiveCardView("");
     }
-    if (searchParams.has("page")) {
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete("page");
-      setSearchParams(nextParams, { replace: true });
-    }
     setFilters((current) => ({
       ...current,
       [key]: value,
@@ -1690,6 +1704,7 @@ const AdminBugsPage = () => {
       "page",
     ].forEach((key) => nextParams.delete(key));
     nextParams.set("view", getBugCardView().id);
+    lastWrittenSearchRef.current = nextParams.toString();
     setSearchParams(nextParams, { replace: true });
   };
 
@@ -1774,6 +1789,7 @@ const AdminBugsPage = () => {
       nextParams.delete("filter");
       nextParams.delete("lifecycle");
       nextParams.delete("bucket");
+      lastWrittenSearchRef.current = nextParams.toString();
       return nextParams;
     }, { replace: true });
   };
