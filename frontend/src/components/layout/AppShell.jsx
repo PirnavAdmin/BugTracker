@@ -60,7 +60,9 @@ const AppShell = () => {
         <main
           className={cn(
             "app-main-content",
-            usesInternalScroll ? "overflow-hidden pb-0" : "overflow-y-auto pb-6"
+            usesInternalScroll
+              ? "overflow-hidden pb-0"
+              : "dashboard-scrollbar overflow-y-auto pb-6"
           )}
         >
           <Suspense fallback={<RouteContentFallback />}>

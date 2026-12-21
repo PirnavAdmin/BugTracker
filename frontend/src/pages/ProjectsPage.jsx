@@ -401,17 +401,13 @@ const getBudgetTone = (project = {}) =>
   project.budget || project.projectBudget || project.estimatedBudget ? "violet" : "slate";
 
 const getProjectListProgress = (project = {}) => {
-  const progress = Number(project?.metrics?.progress ?? project?.progress);
+  const progress = Number(project?.progress ?? project?.metrics?.progress);
 
   if (Number.isFinite(progress)) {
     return Math.max(0, Math.min(100, Math.round(progress)));
   }
 
-  const status = getProjectStatus(project);
-
-  if (status === "Completed") return 100;
-  if (status === "On Hold") return 35;
-  return project?.issueCount ? 68 : 0;
+  return 0;
 };
 
 const isProjectFavorite = (project = {}) =>

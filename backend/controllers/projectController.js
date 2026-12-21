@@ -29,6 +29,7 @@ const {
   summarizeTeams,
 } = require("../utils/projectTeamDiagnostics");
 const { ISSUE_STATUS } = require("../utils/issueStatus");
+const { ISSUE_TYPES } = require("../utils/issueTypes");
 const { attachMembersToTeams } = require("../utils/teamRelations");
 const { normalizeTenantId, withTenantFilter } = require("../utils/tenant");
 const { normalizeWorkspaceId } = require("../utils/workspace");
@@ -1179,7 +1180,7 @@ const getProjects = asyncHandler(async (req, res) => {
   const serializedProjects = await serializeProjectsWithRelations(projects);
   const projectDataDurationMs = performance.now() - projectDataStartedAt;
   const issueCountsStartedAt = performance.now();
-  const issueCounts = await Issue.aggregate([
+  const issueMetrics = await Issue.aggregate([
     {
       $match: {
         projectId: {
@@ -1191,12 +1192,31 @@ const getProjects = asyncHandler(async (req, res) => {
       $group: {
         _id: "$projectId",
         count: { $sum: 1 },
+        completedCount: {
+          $sum: {
+            $cond: [
+              {
+                $or: [
+                  { $in: ["$status", [ISSUE_STATUS.DONE, ISSUE_STATUS.CLOSED]] },
+                  {
+                    $and: [
+                      { $ne: ["$type", ISSUE_TYPES.BUG] },
+                      { $in: ["$status", [ISSUE_STATUS.REJECTED, ISSUE_STATUS.DEFERRED]] },
+                    ],
+                  },
+                ],
+              },
+              1,
+              0,
+            ],
+          },
+        },
       },
     },
   ]);
   const issueCountsDurationMs = performance.now() - issueCountsStartedAt;
-  const issueCountMap = new Map(
-    issueCounts.map((item) => [String(item._id), item.count])
+  const issueMetricsMap = new Map(
+    issueMetrics.map((item) => [String(item._id), item])
   );
 
   res.setHeader(
@@ -1207,10 +1227,16 @@ const getProjects = asyncHandler(async (req, res) => {
   res.status(200).json(
     serializedProjects.map((project) => {
       const { favoriteUserIds = [], ...safeProject } = project;
+      const metrics = issueMetricsMap.get(String(project._id));
+      const issueCount = metrics?.count || 0;
+      const progress = issueCount
+        ? Math.round(((metrics?.completedCount || 0) / issueCount) * 100)
+        : 0;
 
       return {
         ...safeProject,
-        issueCount: issueCountMap.get(String(project._id)) || 0,
+        issueCount,
+        progress,
         isFavorite: favoriteUserIds.some(
           (favoriteUserId) => String(favoriteUserId) === String(userId)
         ),
