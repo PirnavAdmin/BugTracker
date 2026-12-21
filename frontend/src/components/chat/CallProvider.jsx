@@ -351,16 +351,16 @@ const RemoteMedia = ({
   return (
     <>
       {!hasVideo ? (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-slate-800 text-white">
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-blue-50 via-white to-violet-50 text-slate-900">
           <UserAvatar
             user={user}
             name={name}
-            className="h-24 w-24 rounded-2xl border border-white/15"
+            className="h-24 w-24 rounded-2xl border border-blue-100 shadow-sm"
             fallbackClassName="text-3xl"
           />
           <div className="text-center">
-            <p className="text-sm font-bold text-white/90">{name}</p>
-            <p className="text-xs font-semibold text-white/45">Camera is off</p>
+            <p className="text-sm font-bold text-slate-900">{name}</p>
+            <p className="text-xs font-semibold text-slate-500">Camera is off</p>
           </div>
         </div>
       ) : null}
@@ -424,21 +424,21 @@ const LocalVideo = ({ stream, user, showVideo = true, compact = false }) => {
     return (
       <div
         className={cn(
-          "flex h-full flex-col items-center justify-center bg-slate-800 text-white",
+          "flex h-full flex-col items-center justify-center bg-gradient-to-br from-blue-50 via-white to-violet-50 text-slate-900",
           compact ? "gap-0" : "gap-3"
         )}
       >
         <UserAvatar
           user={user}
           className={cn(
-            "rounded-2xl border border-white/15",
+            "rounded-2xl border border-blue-100 shadow-sm",
             compact ? "h-20 w-20" : "h-24 w-24"
           )}
           fallbackClassName={compact ? "text-2xl" : "text-3xl"}
         />
         <div className={cn("text-center", compact && "sr-only")}>
-          <p className="text-sm font-bold text-white/90">You</p>
-          <p className="text-xs font-semibold text-white/45">Camera is off</p>
+          <p className="text-sm font-bold text-slate-900">You</p>
+          <p className="text-xs font-semibold text-slate-500">Camera is off</p>
         </div>
       </div>
     );
@@ -463,7 +463,7 @@ const ParticipantPlaceholder = ({
 }) => (
   <div
     className={cn(
-      "flex h-full flex-col items-center justify-center gap-3 bg-slate-800 text-white",
+      "flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-blue-50 via-white to-violet-50 text-slate-900",
       compact && "gap-2"
     )}
   >
@@ -471,14 +471,14 @@ const ParticipantPlaceholder = ({
       user={user}
       name={name}
       className={cn(
-        "rounded-2xl border border-white/15",
+        "rounded-2xl border border-blue-100 shadow-sm",
         compact ? "h-16 w-16" : "h-28 w-28"
       )}
       fallbackClassName={compact ? "text-xl" : "text-3xl"}
     />
     <div className="text-center">
-      <p className={cn("font-bold text-white/90", compact ? "text-xs" : "text-lg")}>{name}</p>
-      <p className={cn("font-semibold text-white/45", compact ? "text-[11px]" : "text-sm")}>
+      <p className={cn("font-bold text-slate-900", compact ? "text-xs" : "text-lg")}>{name}</p>
+      <p className={cn("font-semibold text-slate-500", compact ? "text-[11px]" : "text-sm")}>
         {subtitle}
       </p>
     </div>
@@ -542,6 +542,7 @@ export const CallProvider = ({ children }) => {
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [peerStatuses, setPeerStatuses] = useState({});
   const [activeSpeakers, setActiveSpeakers] = useState({});
+  const speakerActivityRef = useRef(new Map());
   const peersRef = useRef(new Map());
   const pendingCandidatesRef = useRef(new Map());
   const processedCandidatesRef = useRef(new Map());
@@ -2303,6 +2304,7 @@ export const CallProvider = ({ children }) => {
 
   useEffect(() => {
     if (!activeCall) {
+      speakerActivityRef.current.clear();
       setActiveSpeakers({});
       return undefined;
     }
@@ -2311,7 +2313,7 @@ export const CallProvider = ({ children }) => {
     const checkSpeakers = async () => {
       if (checking) return;
       checking = true;
-      const nextSpeakers = {};
+      const speakingNow = new Set();
       await Promise.all(Array.from(peersRef.current.entries()).map(async ([userId, peer]) => {
         try {
           const stats = await peer.getStats();
@@ -2319,15 +2321,26 @@ export const CallProvider = ({ children }) => {
             if (
               report.type === "inbound-rtp" &&
               (report.kind || report.mediaType) === "audio" &&
-              report.audioLevel > 0.035
+              Number(report.audioLevel) > 0.018
             ) {
-              nextSpeakers[userId] = true;
+              speakingNow.add(userId);
             }
           });
         } catch {
           // A peer can close while its audio level is being sampled.
         }
       }));
+
+      const now = Date.now();
+      speakingNow.forEach((userId) => speakerActivityRef.current.set(userId, now));
+      const nextSpeakers = {};
+      speakerActivityRef.current.forEach((lastSpokeAt, userId) => {
+        if (now - lastSpokeAt <= 800 && peersRef.current.has(userId)) {
+          nextSpeakers[userId] = true;
+        } else {
+          speakerActivityRef.current.delete(userId);
+        }
+      });
       setActiveSpeakers(nextSpeakers);
       checking = false;
     };

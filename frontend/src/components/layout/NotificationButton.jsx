@@ -23,6 +23,15 @@ const normalizeNotification = (notification = {}) => ({
 const BUG_KEY_PATTERN = /\b(?:BTT|BUG)[A-Z0-9-]*\b/i;
 
 const resolveNotificationTarget = (notification, user) => {
+  if (notification?.type === "meeting" && notification?.conversationId) {
+    const conversationId = String(
+      notification.conversationId?._id ||
+        notification.conversationId?.id ||
+        notification.conversationId
+    );
+    return `/chat?conversation=${encodeURIComponent(conversationId)}`;
+  }
+
   const rawLink = String(notification?.link || "").trim();
 
   if (!rawLink) {
@@ -153,6 +162,32 @@ const NotificationButton = ({ user }) => {
         return [notification, ...currentNotifications].slice(0, 20);
       });
       queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+
+      if (
+        notification.type === "meeting" &&
+        (document.hidden || !document.hasFocus()) &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        try {
+          const desktopNotification = new Notification(
+            notification.title || "Meeting started",
+            {
+              body: notification.text || "A group meeting has started. Join now.",
+              icon: `${import.meta.env.BASE_URL}icons/icon-192x192.png`,
+              tag: `meeting-${notification.id || notification.conversationId}`,
+            }
+          );
+          desktopNotification.onclick = () => {
+            desktopNotification.close();
+            window.focus();
+            const target = resolveNotificationTarget(notification, user);
+            if (target) navigate(target);
+          };
+        } catch {
+          // Keep the in-app notification available if the browser blocks desktop alerts.
+        }
+      }
     };
 
     socket.on("notification_received", handleNewNotification);
@@ -160,7 +195,7 @@ const NotificationButton = ({ user }) => {
     return () => {
       socket.off("notification_received", handleNewNotification);
     };
-  }, [notificationsQueryKey, queryClient, unreadQueryKey, user?._id]);
+  }, [navigate, notificationsQueryKey, queryClient, unreadQueryKey, user, user?._id]);
 
   useEffect(() => {
     if (!isOpen) {

@@ -306,6 +306,20 @@ const ChatRealtimeBridge = () => {
     const handleMessageRequestAccepted = () => {
       loadConversations({ force: true });
     };
+    const handleMeetingStarted = (notification = {}) => {
+      if (notification.type !== "meeting" || !notification.conversationId) {
+        return;
+      }
+
+      const conversationId = getId(notification.conversationId);
+      setToast({
+        id: notification._id || notification.id || `meeting-${conversationId}-${Date.now()}`,
+        type: "chat",
+        title: notification.title || "Meeting started",
+        message: notification.text || "A group meeting has started. Join now.",
+        onClick: () => navigate(`/chat?conversation=${encodeURIComponent(conversationId)}`),
+      });
+    };
     const handleMessageRequestDeclined = (payload) => {
       const conversationId = String(payload?.conversationId || "");
       const wasActive = conversationId === useChatStore.getState().activeConversationId;
@@ -326,6 +340,7 @@ const ChatRealtimeBridge = () => {
     socket.on("message:edited", handleMessageEdited);
     socket.on("message:deleted", handleMessageDeleted);
     socket.on("message:pinned", handleMessagePinned);
+    socket.on("notification_received", handleMeetingStarted);
     socket.on("message_request_received", handleMessageRequestReceived);
     socket.on("conversation_request_accepted", handleMessageRequestAccepted);
     socket.on("conversation_request_declined", handleMessageRequestDeclined);
@@ -343,6 +358,7 @@ const ChatRealtimeBridge = () => {
       socket.off("message:edited", handleMessageEdited);
       socket.off("message:deleted", handleMessageDeleted);
       socket.off("message:pinned", handleMessagePinned);
+      socket.off("notification_received", handleMeetingStarted);
       socket.off("message_request_received", handleMessageRequestReceived);
       socket.off("conversation_request_accepted", handleMessageRequestAccepted);
       socket.off("conversation_request_declined", handleMessageRequestDeclined);

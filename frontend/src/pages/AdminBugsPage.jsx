@@ -1250,7 +1250,7 @@ const AdminBugsPage = () => {
     if (hasRequestedCardView || hasLegacyBugFilter) {
       setActiveCardView(nextCardView?.id || "");
     }
-  }, [filters.projectId, projects, searchParamString]);
+  }, [projects, searchParamString]);
 
   useEffect(() => {
     const nextParams = new URLSearchParams(searchParams);
