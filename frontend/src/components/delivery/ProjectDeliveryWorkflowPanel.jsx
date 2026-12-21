@@ -448,6 +448,7 @@ export const QAGitActivityPanel = ({
             </div>
 
             <AiCodeReviewPanel
+              key={`${getProjectId(selectedRow?.record || selectedRow?.project)}:${latestActivity.commitSha || "no-commit"}`}
               activity={latestActivity}
               className="mt-2"
               project={selectedRow?.record || selectedRow?.project}
@@ -510,7 +511,7 @@ export const LatestGitActivityCard = ({ project, roleLabel = "Delivery" }) => {
               </span>
             ))}
           </div>
-          <AiCodeReviewPanel activity={activity} project={project} />
+          <AiCodeReviewPanel key={`${getProjectId(project)}:${activity.commitSha || "no-commit"}`} activity={activity} project={project} />
           <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-600">
             <span>{repository.provider}</span>
             <span>{repository.status}</span>
@@ -832,6 +833,7 @@ export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, 
                   </div>
                 ) : null}
                 <AiCodeReviewPanel
+                  key={`${getProjectId(latestPush.project)}:${selectedProjectActivity.commitSha || "no-commit"}`}
                   activity={selectedProjectActivity}
                   className="mt-3"
                   project={latestPush.project}

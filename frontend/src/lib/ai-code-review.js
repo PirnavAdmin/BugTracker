@@ -65,49 +65,70 @@ export const getAiReviewViewState = ({ review = defaultAiReview, running = false
   };
 };
 
-export const normalizeAiReview = (review = {}) => ({
-  ...defaultAiReview,
-  ...(review && typeof review === "object" ? review : {}),
-  findings: Array.isArray(review?.findings) ? review.findings : [],
-  security: Array.isArray(review?.security) ? review.security : [],
-  performance: Array.isArray(review?.performance) ? review.performance : [],
-  codeQuality: Array.isArray(review?.codeQuality) ? review.codeQuality : [],
-  testingRecommendations: Array.isArray(review?.testingRecommendations)
-    ? review.testingRecommendations
-    : [],
-  positiveObservations: Array.isArray(review?.positiveObservations)
-    ? review.positiveObservations
-    : [],
-  regressionRisk: {
-    ...DEFAULT_REGRESSION_RISK,
-    ...(review?.regressionRisk && typeof review.regressionRisk === "object"
-      ? review.regressionRisk
-      : {}),
-  },
-  testing: {
-    ...DEFAULT_TESTING_INSIGHT,
-    ...(review?.testing && typeof review.testing === "object" ? review.testing : {}),
-    recommendedTests: Array.isArray(review?.testing?.recommendedTests)
-      ? review.testing.recommendedTests
-      : Array.isArray(review?.testingRecommendations)
-        ? review.testingRecommendations
-        : [],
-    edgeCases: Array.isArray(review?.testing?.edgeCases) ? review.testing.edgeCases : [],
-    affectedModules: Array.isArray(review?.testing?.affectedModules)
-      ? review.testing.affectedModules
-      : Array.isArray(review?.regressionRisk?.areas)
-        ? review.regressionRisk.areas
-        : [],
-  },
-  release: {
-    ...DEFAULT_RELEASE_INSIGHT,
-    ...(review?.release && typeof review.release === "object" ? review.release : {}),
-    risks: Array.isArray(review?.release?.risks) ? review.release.risks : [],
-    recommendations: Array.isArray(review?.release?.recommendations)
-      ? review.release.recommendations
+export const normalizeAiReview = (review = {}) => {
+  const source = review && typeof review === "object" ? review : {};
+  const normalizedStatus = Object.values(AI_REVIEW_STATUS).includes(String(source.status || "").toUpperCase())
+    ? String(source.status).toUpperCase()
+    : AI_REVIEW_STATUS.NOT_REVIEWED;
+  const numericScore = Number(source.score);
+  const hasScore =
+    source.score !== null &&
+    source.score !== undefined &&
+    source.score !== "" &&
+    Number.isFinite(numericScore) &&
+    numericScore >= 0 &&
+    numericScore <= 100;
+  const safeStatus =
+    normalizedStatus === AI_REVIEW_STATUS.COMPLETED && !hasScore
+      ? AI_REVIEW_STATUS.NOT_REVIEWED
+      : normalizedStatus;
+
+  return {
+    ...defaultAiReview,
+    ...source,
+    status: safeStatus,
+    score: safeStatus === AI_REVIEW_STATUS.COMPLETED ? Math.round(numericScore) : null,
+    findings: Array.isArray(review?.findings) ? review.findings : [],
+    security: Array.isArray(review?.security) ? review.security : [],
+    performance: Array.isArray(review?.performance) ? review.performance : [],
+    codeQuality: Array.isArray(review?.codeQuality) ? review.codeQuality : [],
+    testingRecommendations: Array.isArray(review?.testingRecommendations)
+      ? review.testingRecommendations
       : [],
-  },
-});
+    positiveObservations: Array.isArray(review?.positiveObservations)
+      ? review.positiveObservations
+      : [],
+    regressionRisk: {
+      ...DEFAULT_REGRESSION_RISK,
+      ...(review?.regressionRisk && typeof review.regressionRisk === "object"
+        ? review.regressionRisk
+        : {}),
+    },
+    testing: {
+      ...DEFAULT_TESTING_INSIGHT,
+      ...(review?.testing && typeof review.testing === "object" ? review.testing : {}),
+      recommendedTests: Array.isArray(review?.testing?.recommendedTests)
+        ? review.testing.recommendedTests
+        : Array.isArray(review?.testingRecommendations)
+          ? review.testingRecommendations
+          : [],
+      edgeCases: Array.isArray(review?.testing?.edgeCases) ? review.testing.edgeCases : [],
+      affectedModules: Array.isArray(review?.testing?.affectedModules)
+        ? review.testing.affectedModules
+        : Array.isArray(review?.regressionRisk?.areas)
+          ? review.regressionRisk.areas
+          : [],
+    },
+    release: {
+      ...DEFAULT_RELEASE_INSIGHT,
+      ...(review?.release && typeof review.release === "object" ? review.release : {}),
+      risks: Array.isArray(review?.release?.risks) ? review.release.risks : [],
+      recommendations: Array.isArray(review?.release?.recommendations)
+        ? review.release.recommendations
+        : [],
+    },
+  };
+};
 
 export const getAiReviewPerspective = (role = "") => {
   const normalized = String(role || "").toLowerCase();

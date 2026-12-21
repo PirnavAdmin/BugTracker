@@ -692,6 +692,7 @@ const DeveloperAiCodeReviewCard = ({ isLoading, project }) => {
           </div>
         ) : (
           <AiCodeReviewPanel
+            key={`${getProjectId(project)}:${activity.commitSha || "no-commit"}`}
             activity={activity}
             className="mt-4"
             dashboard

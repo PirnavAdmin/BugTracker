@@ -107,6 +107,14 @@ test("AI review normalization keeps older review payloads renderable", () => {
   assert.deepEqual(review.codeQuality, []);
 });
 
+test("AI review normalization never treats an unreviewed score as a real result", () => {
+  const review = normalizeAiReview({ status: "NOT_REVIEWED", score: 85, findings: [] });
+
+  assert.equal(review.status, "NOT_REVIEWED");
+  assert.equal(review.score, null);
+  assert.equal(getAiReviewViewState({ review }).scoreLabel, "");
+});
+
 test("AI review normalization exposes Phase 3 testing and release fields", () => {
   const review = normalizeAiReview({
     regressionRisk: {
