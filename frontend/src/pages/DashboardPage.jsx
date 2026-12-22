@@ -3117,6 +3117,9 @@ const DashboardPage = () => {
             },
           });
         }}
+        onViewProjectBugs={(projectId) => {
+          navigate(`/admin/bugs?projectId=${encodeURIComponent(projectId)}`);
+        }}
         projects={allProjects}
       />
 

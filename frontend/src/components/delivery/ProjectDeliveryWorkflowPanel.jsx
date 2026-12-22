@@ -570,7 +570,7 @@ const isGitConnected = (project = {}) => {
   return Boolean(repository.url || repository.name || normalizedStatus.includes("connected"));
 };
 
-export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, projects = [], workQueueBugs = [] }) => {
+export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, onViewProjectBugs, projects = [], workQueueBugs = [] }) => {
   const [selectedGitProjectId, setSelectedGitProjectId] = useState("");
   const [syncingProjectId, setSyncingProjectId] = useState("");
   const [gitSyncError, setGitSyncError] = useState({ projectId: "", message: "" });
@@ -673,26 +673,26 @@ export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, 
   }, [queryClient]);
 
   const workQueueProjectRows = useMemo(() => {
-    const projectNames = new Map(projects.map((project) => [
-      getProjectId(project),
-      project.name || "Untitled project",
-    ]));
+    const projectNames = new Map(projects.map((project) => [getProjectId(project), project.name || "Untitled project"]));
     const counts = new Map();
 
     projects.forEach((project) => {
-      const name = project.name || "Untitled project";
-      if (!counts.has(name)) {
-        counts.set(name, 0);
+      const projectId = getProjectId(project);
+      if (projectId && !counts.has(projectId)) {
+        counts.set(projectId, { projectId, name: project.name || "Untitled project", value: 0 });
       }
     });
 
     workQueueBugs.forEach((bug) => {
       const projectId = String(bug.project?._id || bug.project || bug.projectId?._id || bug.projectId || "");
-      const name = projectNames.get(projectId) || bug.project?.name || bug.projectId?.name || "Other projects";
-      counts.set(name, (counts.get(name) || 0) + 1);
+      if (!projectId) return;
+      const name = projectNames.get(projectId) || bug.project?.name || bug.projectId?.name || "Untitled project";
+      const row = counts.get(projectId) || { projectId, name, value: 0 };
+      row.value += 1;
+      counts.set(projectId, row);
     });
 
-    return Array.from(counts, ([name, value]) => ({ name, value }))
+    return Array.from(counts.values())
       .sort((left, right) => right.value - left.value || left.name.localeCompare(right.name));
   }, [projects, workQueueBugs]);
   const workQueueTotal = workQueueProjectRows.reduce((total, row) => total + row.value, 0);
@@ -898,23 +898,31 @@ export const ProjectOverviewDashboardPanel = ({ issues = [], onViewGitActivity, 
                     const percent = workQueueTotal ? Math.round((row.value / workQueueTotal) * 100) : 0;
                     const barWidth = workQueueTotal ? (row.value / workQueueTotal) * 100 : 0;
                     return (
-                      <li className="rounded-xl border border-slate-200/80 bg-white/80 px-3 py-2.5 dark:border-slate-800 dark:bg-slate-900/80" key={row.name}>
-                        <div className="flex items-center gap-2">
-                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length] }} />
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-200" title={row.name}>{row.name}</span>
-                          <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                            {row.value} <span className="font-normal text-slate-500 dark:text-slate-400">({percent}%)</span>
-                          </span>
-                        </div>
-                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div
-                            className="h-full rounded-full"
-                            style={{
-                              width: `${barWidth}%`,
-                              backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length],
-                            }}
-                          />
-                        </div>
+                      <li className="rounded-xl border border-slate-200/80 bg-white/80 dark:border-slate-800 dark:bg-slate-900/80" key={row.projectId}>
+                        <button
+                          aria-label={`View bugs for ${row.name}`}
+                          className="w-full rounded-xl px-3 py-2.5 text-left transition hover:bg-blue-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-slate-800/80"
+                          disabled={!onViewProjectBugs}
+                          onClick={() => onViewProjectBugs?.(row.projectId)}
+                          type="button"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length] }} />
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-200" title={row.name}>{row.name}</span>
+                            <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                              {row.value} <span className="font-normal text-slate-500 dark:text-slate-400">({percent}%)</span>
+                            </span>
+                          </div>
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${barWidth}%`,
+                                backgroundColor: WORK_QUEUE_CHART_COLORS[index % WORK_QUEUE_CHART_COLORS.length],
+                              }}
+                            />
+                          </div>
+                        </button>
                       </li>
                     );
                   })}
