@@ -145,6 +145,33 @@ const normalizeAiReviewState = (review = {}) => {
   };
 };
 
+const createResetAiReviewState = () => ({
+  status: "NOT_REVIEWED",
+  score: null,
+  findings: [],
+});
+
+const resolveSyncedAiReview = ({
+  existingActivities = [],
+  nextCommitSha = "",
+} = {}) => {
+  const normalizedNextSha = normalizeString(nextCommitSha);
+
+  if (!normalizedNextSha) {
+    return createResetAiReviewState();
+  }
+
+  const matchedActivity = (Array.isArray(existingActivities) ? existingActivities : [])
+    .map((activity) => activity?.toObject?.() || activity)
+    .find(
+      (activity) =>
+        normalizeString(activity?.commitSha) === normalizedNextSha &&
+        activity?.aiReview
+    );
+
+  return matchedActivity ? matchedActivity.aiReview : createResetAiReviewState();
+};
+
 const normalizeGitActivityEntry = (activity = {}, fallback = {}) => ({
   commitSha: normalizeString(activity.commitSha, fallback.commitSha || ""),
   commitMessage: normalizeString(activity.commitMessage, fallback.commitMessage || ""),
@@ -205,6 +232,7 @@ const buildGitActivityEntriesFromGitHubCommits = ({
   branch = "",
   commits = [],
   latestCommitDetails = null,
+  existingActivities = [],
 } = {}) =>
   (Array.isArray(commits) ? commits : [])
     .map((commit) => {
@@ -229,6 +257,10 @@ const buildGitActivityEntriesFromGitHubCommits = ({
         deletions: isLatestCommit ? latestCommitDetails?.stats?.deletions : null,
         modulesChanged: [],
         qaStatus: "Waiting for QA",
+        aiReview: resolveSyncedAiReview({
+          existingActivities,
+          nextCommitSha: commitSha,
+        }),
         event: "sync",
       });
     })
@@ -1847,6 +1879,10 @@ const updateProjectDeliveryWorkflow = asyncHandler(async (req, res) => {
         branch: git.defaultBranch,
         commits: testResult.commits,
         latestCommitDetails: testResult.latestCommitDetails,
+        existingActivities: [
+          project.latestGitActivity,
+          ...(Array.isArray(project.gitActivityHistory) ? project.gitActivityHistory : []),
+        ],
       });
 
       if (syncedCommitActivities.length) {
@@ -2002,13 +2038,27 @@ const syncProjectGitRepository = asyncHandler(async (req, res) => {
     );
 
     project.git = nextGit;
+    const existingLatestActivity =
+      project.latestGitActivity?.toObject?.() || project.latestGitActivity || {};
+    const existingActivities = [
+      existingLatestActivity,
+      ...(Array.isArray(project.gitActivityHistory) ? project.gitActivityHistory : []),
+    ];
+    const existingCommitSha = normalizeString(existingLatestActivity.commitSha);
+    const nextCommitSha = normalizeString(result.status.latestCommitHash);
+    const isSameCommit = Boolean(
+      existingCommitSha && nextCommitSha && existingCommitSha === nextCommitSha
+    );
     const syncedActivity = normalizeGitActivityEntry({
-      ...(project.latestGitActivity?.toObject?.() || project.latestGitActivity || {}),
-      commitSha: result.status.latestCommitHash,
+      ...existingLatestActivity,
+      commitSha: nextCommitSha,
       commitMessage: result.status.latestCommitMessage,
       branch: git.defaultBranch,
       pushedAt: result.status.lastPushTime,
       pushedByName: req.user.name || req.user.email || "CureCode",
+      aiReview: isSameCommit
+        ? existingLatestActivity.aiReview
+        : createResetAiReviewState(),
       event: "sync",
     });
 
@@ -2018,6 +2068,7 @@ const syncProjectGitRepository = asyncHandler(async (req, res) => {
       branch: git.defaultBranch,
       commits: result.commits,
       latestCommitDetails: result.latestCommitDetails,
+      existingActivities,
     });
     const activitiesToStore = syncedCommitActivities.length
       ? syncedCommitActivities

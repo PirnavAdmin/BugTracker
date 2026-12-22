@@ -221,6 +221,8 @@ router.post("/github", async (req, res) => {
     deletions: Number.isFinite(Number(commitStats?.deletions)) ? Number(commitStats.deletions) : removedFiles.size,
     aiReview: {
       status: "NOT_REVIEWED",
+      score: null,
+      findings: [],
     },
     event: eventName,
     deliveryId,
@@ -247,6 +249,8 @@ router.post("/github", async (req, res) => {
         qaStatus: "Waiting for QA",
         aiReview: {
           status: "NOT_REVIEWED",
+          score: null,
+          findings: [],
         },
         event: eventName,
         deliveryId,

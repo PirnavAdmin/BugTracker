@@ -13,6 +13,7 @@ test("AI review view state starts as not reviewed with run action", () => {
 
   assert.equal(state.status, "NOT_REVIEWED");
   assert.equal(state.statusLabel, "Not reviewed");
+  assert.equal(state.scoreLabel, "");
   assert.equal(state.buttonLabel, "Run AI Review");
   assert.equal(state.canViewReview, false);
 });
@@ -50,12 +51,19 @@ test("AI review completed state exposes score, findings, and modal affordance", 
   assert.equal(state.buttonLabel, "Run Review Again");
 });
 
-test("AI review failed state offers retry", () => {
-  const state = getAiReviewViewState({
-    review: { status: "FAILED", error: "Unable to complete review." },
+test("AI review failed state offers retry without displaying a score", () => {
+  const review = normalizeAiReview({
+    status: "FAILED",
+    score: 85,
+    error: "Unable to complete review.",
   });
+  const state = getAiReviewViewState({ review });
 
+  assert.equal(review.status, "FAILED");
+  assert.equal(review.score, null);
   assert.equal(state.status, "FAILED");
+  assert.equal(state.statusLabel, "Failed");
+  assert.equal(state.scoreLabel, "");
   assert.equal(state.buttonLabel, "Try Again");
   assert.equal(state.canViewReview, false);
 });
