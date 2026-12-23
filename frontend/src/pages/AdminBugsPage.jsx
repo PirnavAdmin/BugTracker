@@ -895,6 +895,7 @@ const AdminBugsPage = () => {
   const [page, setPage] = useState(normalizePageNumber(searchParams.get("page")));
   const [triagePage, setTriagePage] = useState(1);
   const [pageSize, setPageSize] = useState(normalizePageSize(searchParams.get("pageSize")));
+  const [triagePageSize, setTriagePageSize] = useState(DEFAULT_PAGE_SIZE);
   const [sortBy, setSortBy] = useState(searchParams.get("sortBy") || "updated:desc");
   const [filters, setFilters] = useState({
     projectId: searchParams.get("projectId") || ALL_PROJECTS_VALUE,
@@ -1083,12 +1084,13 @@ const AdminBugsPage = () => {
       filters.dateTo,
       debouncedSearch,
       triagePage,
+      triagePageSize,
     ],
     queryFn: () =>
       fetchBugs({
         paginate: true,
         page: triagePage,
-        limit: 6,
+        limit: triagePageSize,
         projectId: filters.projectId === ALL_PROJECTS_VALUE ? "" : filters.projectId,
         teamId: filters.teamId,
         testerId: filters.testerId,
@@ -1446,7 +1448,6 @@ const AdminBugsPage = () => {
     () => (Array.isArray(triageBugsData) ? triageBugsData : triageBugsData?.bugs || []),
     [triageBugsData]
   );
-  const triagePageSize = 6;
   const triagePagination = useMemo(() => {
     const triageTotalFromSummary = Number.isFinite(Number(summary?.triage))
       ? Number(summary.triage)
@@ -1464,7 +1465,7 @@ const AdminBugsPage = () => {
       to: total ? Math.min(safePage * triagePageSize, total) : 0,
       items: triageBugs,
     };
-  }, [summary?.triage, triageBugs, triageBugsData?.pagination?.total, triagePage]);
+  }, [summary?.triage, triageBugs, triageBugsData?.pagination?.total, triagePage, triagePageSize]);
 
   useEffect(() => {
     if (triagePage > triagePagination.totalPages) {
@@ -2594,7 +2595,6 @@ const AdminBugsPage = () => {
                   <option key={size} value={size}>{size}</option>
                 ))}
               </select>
-              <span>{pagination.from}-{pagination.to} of {pagination.total}</span>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"
@@ -2604,7 +2604,6 @@ const AdminBugsPage = () => {
               >
                 Previous
               </Button>
-              <span>Page {pagination.page} of {pagination.totalPages}</span>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"
@@ -2885,7 +2884,20 @@ const AdminBugsPage = () => {
               })}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300">
-              <span>{triagePagination.from}-{triagePagination.to} of {triagePagination.total}</span>
+              <span>Rows per page</span>
+              <select
+                aria-label="Triage bugs per page"
+                className="field-select w-24"
+                value={triagePageSize}
+                onChange={(event) => {
+                  setTriagePageSize(normalizePageSize(event.target.value));
+                  setTriagePage(1);
+                }}
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"
@@ -2895,7 +2907,6 @@ const AdminBugsPage = () => {
               >
                 Previous
               </Button>
-              <span>Page {triagePagination.page} of {triagePagination.totalPages}</span>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"
