@@ -23,7 +23,6 @@ import {
   Trash2,
   UserRound,
   X,
-  Zap,
 } from "lucide-react";
 import {
   completeSprint,
@@ -231,7 +230,7 @@ const issueMatchesBacklogFilters = (issue, filters) => {
 };
 
 const BacklogSkeleton = () => (
-  <div className="grid w-full gap-4 lg:grid-cols-[238px_minmax(0,1fr)]">
+  <div className="w-full min-w-0">
     <Skeleton className="hidden h-[calc(100vh-6rem)] w-full rounded-none lg:block" />
     <div className="min-w-0 space-y-4 pr-1">
       <Skeleton className="h-32 w-full rounded-[20px]" />
@@ -248,15 +247,6 @@ const BacklogSkeleton = () => (
     </div>
   </div>
 );
-
-const PLANNING_NAV_ITEMS = [
-  { id: "overview", label: "Overview", icon: BookOpen },
-  { id: "planning", label: "Sprint Planning", icon: ClipboardList },
-  { id: "active", label: "Active Sprint", icon: Flag },
-  { id: "upcoming", label: "Upcoming Sprints", icon: CalendarDays },
-  { id: "completed", label: "Completed Sprints", icon: CheckCircle2 },
-  { id: "my-work", label: "My Work", icon: UserRound },
-];
 
 const getIssueProgressPercent = (issue) =>
   Math.max(0, Math.min(100, Number(issue?.storyProgress?.percent || 0)));
@@ -473,68 +463,6 @@ const PlanningFilters = ({
     </section>
   );
 };
-
-const PlanningSidebar = ({
-  activeView = "overview",
-  onSelectView,
-  permissions = {},
-  onCreateSprint,
-  onAddWorkItem,
-}) => (
-  <aside className="min-w-0 border-r border-[#EEF2F7] bg-white/72 pr-3 lg:sticky lg:top-0 lg:h-[calc(100vh-5.5rem)] lg:self-start lg:overflow-y-scroll lg:[scrollbar-color:rgba(100,116,139,.65)_rgba(226,232,240,.85)] lg:[scrollbar-width:thin] lg:[&::-webkit-scrollbar]:w-2 lg:[&::-webkit-scrollbar-thumb]:rounded-full lg:[&::-webkit-scrollbar-thumb]:bg-slate-400/80 lg:[&::-webkit-scrollbar-track]:bg-slate-100/80">
-    <details className="group py-3" open>
-      <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg px-3 py-1 lg:pointer-events-none">
-        <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-700">
-          <Zap className="h-3.5 w-3.5 text-blue-500" />
-          Planning
-        </span>
-        <ChevronDown className="h-4 w-4 text-slate-400 transition group-open:rotate-180 lg:hidden" />
-      </summary>
-
-      <div className="mt-3 space-y-4 px-3 pb-5">
-        <nav className="space-y-1">
-          {PLANNING_NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-            const isActive = activeView === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onSelectView?.(id)}
-                className={cn(
-                  "flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-sm font-medium transition",
-                  isActive
-                    ? "bg-[linear-gradient(135deg,rgba(79,70,229,0.12),rgba(14,165,233,0.1))] text-blue-700 shadow-sm font-semibold"
-                    : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-950"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="truncate">{label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="border-t border-slate-200/70 pt-4">
-          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-700">
-            Quick Actions
-          </span>
-          <div className="mt-3 space-y-2">
-            {permissions.canManageSprints ? (
-              <Button type="button" variant="outline" className="h-9 w-full justify-start rounded-[8px] border-emerald-100 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100/70" onClick={onCreateSprint}>
-                <Plus className="h-4 w-4" />
-                Create Sprint
-              </Button>
-            ) : null}
-            <Button type="button" variant="outline" className="h-9 w-full justify-start rounded-[8px] border-blue-100 bg-blue-50/70 text-blue-700 hover:bg-blue-100/70" onClick={onAddWorkItem}>
-              <Plus className="h-4 w-4" />
-              Add Work Item
-            </Button>
-          </div>
-        </div>
-      </div>
-    </details>
-  </aside>
-);
 
 const getHeaderMeta = (activeView) => {
   switch (activeView) {
@@ -837,8 +765,9 @@ const BacklogPage = () => {
 
   useEffect(() => {
     const nextView = searchParams.get("view");
-    if (nextView && VALID_VIEWS.includes(nextView)) {
-      setActiveView(nextView);
+    setActiveView(nextView && VALID_VIEWS.includes(nextView) ? nextView : "overview");
+    if (searchParams.get("action") === "add-work") {
+      setToast({ type: "info", message: "Use Stories, Tasks, or Bugs to create new work items, then plan them here." });
     }
   }, [searchParams]);
 
@@ -1309,19 +1238,7 @@ const BacklogPage = () => {
 
   if (!filters.projectId) {
     return (
-      <div className="grid w-full gap-4 lg:grid-cols-[238px_minmax(0,1fr)]">
-        <PlanningSidebar
-          activeView={activeView}
-          onSelectView={handleSelectView}
-          permissions={{}}
-          onCreateSprint={() => setSprintDialogState({ open: true, sprint: null })}
-          onAddWorkItem={() =>
-            setToast({
-              type: "info",
-              message: "Select a project before adding work to the backlog.",
-            })
-          }
-        />
+      <div className="w-full min-w-0">
 
         <main className="min-w-0 space-y-4 pr-1">
           <PlanningFilters
@@ -1362,19 +1279,7 @@ const BacklogPage = () => {
   }
 
   return (
-    <div className="grid w-full gap-4 lg:grid-cols-[238px_minmax(0,1fr)]">
-      <PlanningSidebar
-        activeView={activeView}
-        onSelectView={handleSelectView}
-        permissions={permissions}
-        onCreateSprint={() => setSprintDialogState({ open: true, sprint: null })}
-        onAddWorkItem={() =>
-          setToast({
-            type: "info",
-            message: "Use Stories, Tasks, or Bugs to create new work items, then plan them here.",
-          })
-        }
-      />
+    <div className="w-full min-w-0">
 
       <main className="min-w-0 space-y-4 pr-1">
         <PlanningFilters
