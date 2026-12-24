@@ -1,8 +1,11 @@
 import { Suspense, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { ChevronDown, MessageCircle, PanelLeftClose, UsersRound, Video } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Activity, BarChart3, BookOpen, Bug, ChevronDown, FolderKanban, LayoutDashboard, Layers3, ListTodo, MessageCircle, UsersRound, Video } from "lucide-react";
+import logo from "@/assets/pirnav-logo.png";
 import { useAuth } from "@/hooks/use-auth";
-import { hasAdminPanelAccess } from "@/lib/roles";
+import { fetchScreenPermissions } from "@/lib/api";
+import { filterRoleNavigation, getRoleNavigation, hasAdminPanelAccess } from "@/lib/roles";
 import { CallProvider } from "@/components/chat/CallProvider";
 import ChatRealtimeBridge from "@/components/chat/ChatRealtimeBridge";
 import Navbar from "@/components/layout/Navbar";
@@ -27,8 +30,18 @@ const AppShell = () => {
   const location = useLocation();
   const { theme } = useTheme();
   const { user } = useAuth();
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [collaborationOpen, setCollaborationOpen] = useState(true);
-  const isDashboard = ["/admin/dashboard", "/dev/dashboard", "/tester/dashboard"].includes(location.pathname);
+  const sidebarMode = ["/admin/dashboard", "/dev/dashboard", "/tester/dashboard"].includes(location.pathname);
+  const { data: permissions = null } = useQuery({
+    queryKey: ["screen-permissions", user?._id || "anonymous"],
+    queryFn: fetchScreenPermissions,
+    enabled: Boolean(user) && sidebarMode,
+    staleTime: 5 * 60 * 1000,
+  });
+  const workspaceLinks = filterRoleNavigation(getRoleNavigation(user?.role), user?.role, permissions)
+    .filter((item) => item.id !== "chat");
+  const sidebarIcons = { dashboard: LayoutDashboard, projects: FolderKanban, backlog: Layers3, stories: BookOpen, tasks: ListTodo, bugs: Bug, reports: BarChart3, activity: Activity };
   const isChatPage = location.pathname === "/chat";
   const isProjectsPage =
     location.pathname === "/projects" || location.pathname.startsWith("/projects/");
@@ -62,42 +75,34 @@ const AppShell = () => {
     >
       <CallProvider>
         <ChatRealtimeBridge />
-        <Navbar />
-        {isDashboard && (
-          <aside className={cn(
-            "print:hidden fixed bottom-0 left-0 top-[var(--app-navbar-height)] z-30 border-r border-slate-200 bg-slate-50 px-3 py-5 dark:border-slate-800 dark:bg-slate-900",
-            collaborationOpen ? "w-56" : "w-14"
-          )}>
-            <button
-              type="button"
-              aria-expanded={collaborationOpen}
-              aria-label="Toggle collaboration"
-              onClick={() => setCollaborationOpen((open) => !open)}
-              className="flex w-full items-center justify-between rounded-xl bg-blue-100 px-3 py-3 text-sm font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200"
-            >
-              {collaborationOpen ? <><span>Collaboration</span><ChevronDown className="h-4 w-4 rotate-180" /></> : <PanelLeftClose className="h-4 w-4" />}
-            </button>
-            {collaborationOpen && (
-              <nav aria-label="Collaboration" className="mt-3 space-y-1">
-                {[
-                  { label: "Chat", href: "/chat", icon: MessageCircle },
-                  { label: "Meetings", href: "/chat?module=meetings", icon: Video },
-                  ...(hasAdminPanelAccess(user?.role) ? [{ label: "Teams", href: "/projects?tab=teams", icon: UsersRound }] : []),
-                ].map(({ label, href, icon: Icon }) => (
-                  <NavLink key={label} to={href} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800">
-                    <Icon className="h-4 w-4 text-blue-600 dark:text-blue-400" />{label}
-                  </NavLink>
+        <Navbar sidebarMode={sidebarMode} sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)} />
+        {sidebarMode && sidebarOpen && (
+          <aside className="fixed bottom-0 left-0 top-0 z-50 hidden w-56 overflow-y-auto border-r border-slate-200 bg-slate-50 px-3 py-4 dark:border-slate-800 dark:bg-slate-900 lg:block print:hidden">
+            <img src={logo} alt="PLUXCODE" className="mb-6 h-16 w-full object-contain" />
+            <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">Workspace</p>
+            <nav aria-label="Workspace" className="space-y-1">
+              {workspaceLinks.map((item) => {
+                const Icon = sidebarIcons[item.icon] || LayoutDashboard;
+                return <NavLink key={item.id} to={item.href} className={({ isActive }) => cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold", isActive ? "bg-blue-100 text-blue-700" : "text-slate-600 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800")}><Icon className="h-4 w-4" />{item.label}</NavLink>;
+              })}
+            </nav>
+            <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
+              <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">Collaboration</p>
+              <button type="button" aria-expanded={collaborationOpen} onClick={() => setCollaborationOpen((open) => !open)} className="flex w-full items-center gap-3 rounded-xl bg-blue-100 px-3 py-2.5 text-sm font-semibold text-blue-700">
+                <UsersRound className="h-4 w-4" />Collaboration<ChevronDown className={cn("ml-auto h-4 w-4", collaborationOpen && "rotate-180")} />
+              </button>
+              {collaborationOpen && <nav aria-label="Collaboration" className="mt-1 space-y-1 pl-2">
+                {[{ label: "Chat", href: "/chat", icon: MessageCircle }, { label: "Meetings", href: "/chat?module=meetings", icon: Video }, ...(hasAdminPanelAccess(user?.role) ? [{ label: "Teams", href: "/projects?tab=teams", icon: UsersRound }] : [])].map(({ label, href, icon: Icon }) => (
+                  <NavLink key={label} to={href} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"><Icon className="h-4 w-4 text-blue-600" />{label}</NavLink>
                 ))}
-              </nav>
-            )}
+              </nav>}
+            </div>
           </aside>
         )}
         <main
           className={cn(
             "app-main-content",
-            isDashboard && (collaborationOpen
-              ? "left-56 w-[calc(100%_-_14rem)]"
-              : "left-14 w-[calc(100%_-_3.5rem)]"),
+            sidebarMode && sidebarOpen && "lg:left-56 lg:w-[calc(100%_-_14rem)]",
             usesInternalScroll
               ? "overflow-hidden pb-0"
               : "dashboard-scrollbar overflow-y-auto pb-6"
