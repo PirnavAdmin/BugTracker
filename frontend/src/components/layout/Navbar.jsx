@@ -6,7 +6,9 @@ import {
   Activity,
   BookOpen,
   Bug,
+  ChevronRight,
   FolderKanban,
+  House,
   KanbanSquare,
   LayoutDashboard,
   Layers3,
@@ -17,12 +19,12 @@ import {
   Users2,
   X,
 } from "lucide-react";
-import { NavLink, useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import pirnavLogo from "@/assets/pirnav-logo.png";
 import UserAvatar from "@/components/shared/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import { fetchScreenPermissions } from "@/lib/api";
+import { fetchProjects, fetchScreenPermissions } from "@/lib/api";
 import { useChatStore } from "@/lib/chatStore";
 import { filterRoleNavigation, getRoleNavigation, ROLE_DEVELOPER, ROLE_TEAM_LEAD } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -64,6 +66,24 @@ const mobileNavClassName = ({ isActive }) =>
   );
 
 const REPORT_NAV_STORAGE_KEY = "jira-report-last-path";
+
+const formatBreadcrumb = (value) => value.split("-").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+
+const breadcrumbRoutes = [
+  { path: "/admin/dashboard", label: "Dashboard" },
+  { path: "/dev/dashboard", label: "Dashboard" },
+  { path: "/tester/dashboard", label: "Dashboard" },
+  { path: "/projects", label: "Projects" },
+  { path: "/sprint-planning", label: "Sprint Planning" },
+  { path: "/stories", label: "Stories" },
+  { path: "/tasks", label: "Tasks" },
+  { path: "/bugs", label: "Bugs" },
+  { path: "/issues", label: "Issues" },
+  { path: "/reports", label: "Reports" },
+  { path: "/analytics", label: "Analytics" },
+  { path: "/admin/team-activity", label: "Team Activity" },
+  { path: "/chat", label: "Chat", parent: "Collaboration" },
+];
 
 const resolveNavigationHref = (item, location) => {
   if (item.icon !== "reports" || typeof window === "undefined") {
@@ -113,6 +133,28 @@ const Navbar = ({ sidebarMode = false, sidebarOpen = true, onToggleSidebar }) =>
       })),
     [location.pathname, location.search, navigation]
   );
+  const isProjectsPage = location.pathname === "/projects" || location.pathname.startsWith("/projects/");
+  const params = new URLSearchParams(location.search);
+  const projectId = isProjectsPage ? params.get("projectId") || location.pathname.match(/^\/projects\/([^/]+)\/ai-assist$/)?.[1] : null;
+  const projectView = projectId ? params.get("view") || (location.pathname.endsWith("/ai-assist") ? "ai-assist" : null) : null;
+  const { data: projects = [] } = useQuery({
+    queryKey: ["projects"],
+    queryFn: fetchProjects,
+    enabled: Boolean(projectId && user),
+    staleTime: 60_000,
+  });
+  const selectedProject = projectId ? projects.find((project) => String(project._id) === projectId) : null;
+  const currentNavigation = navigationItems.find((item) => {
+    const path = item.href?.split("?")[0];
+    return path && (location.pathname === path || location.pathname.startsWith(`${path}/`));
+  });
+  const breadcrumbRoute = breadcrumbRoutes.find(({ path }) =>
+    location.pathname === path || location.pathname.startsWith(`${path}/`)
+  );
+  const pageLabel = breadcrumbRoute?.label || currentNavigation?.label || formatBreadcrumb(location.pathname.split("/").filter(Boolean).at(-1) || "Dashboard");
+  const collaborationLabel = location.pathname === "/chat" && params.get("module") === "meetings"
+    ? "Meetings" : pageLabel;
+  const reportSubpage = location.pathname.match(/^\/reports\/([^/]+)$/)?.[1];
   const conversations = useChatStore((state) => state.conversations);
   const chatUnreadCount = useMemo(
     () =>
@@ -187,6 +229,36 @@ const Navbar = ({ sidebarMode = false, sidebarOpen = true, onToggleSidebar }) =>
       <div className={cn("relative z-10 mx-auto h-full w-full max-w-screen-2xl overflow-visible px-4 sm:px-6 lg:px-8", sidebarMode && (sidebarOpen ? "lg:pl-60" : "lg:pl-24"))}>
         <div className="flex h-full items-center gap-2 overflow-visible lg:gap-3">
           {sidebarMode && <Button type="button" variant="outline" size="icon" className="hidden lg:inline-flex" aria-label="Toggle sidebar" onClick={onToggleSidebar}><Menu className="h-4 w-4" /></Button>}
+          {sidebarMode && (
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-slate-500 dark:text-slate-400">
+              <Link to={navigationItems[0]?.href || "/"} className="inline-flex shrink-0 items-center gap-1.5 hover:text-blue-600" aria-label="PLUXCODE home">
+                <House className="h-4 w-4" /> <span>PLUXCODE</span>
+              </Link>
+              <ChevronRight className="h-4 w-4 shrink-0" />
+              {breadcrumbRoute?.parent && <>
+                <Link to="/chat" className="shrink-0 hover:text-blue-600">{breadcrumbRoute.parent}</Link>
+                <ChevronRight className="h-4 w-4 shrink-0" />
+              </>}
+              {projectId ? (
+                <Link to="/projects" className="shrink-0 hover:text-blue-600">Projects</Link>
+              ) : reportSubpage ? (
+                <>
+                  <Link to="/reports" className="shrink-0 hover:text-blue-600">Reports</Link>
+                  <ChevronRight className="h-4 w-4 shrink-0" />
+                  <span aria-current="page" className="truncate text-slate-900 dark:text-slate-100">{formatBreadcrumb(reportSubpage)}</span>
+                </>
+              ) : (
+                <span aria-current="page" className="truncate text-slate-900 dark:text-slate-100">{collaborationLabel}</span>
+              )}
+              {projectId && <>
+                <ChevronRight className="h-4 w-4 shrink-0" />
+                {projectView ? (
+                  <Link to={`/projects?projectId=${encodeURIComponent(projectId)}`} className="truncate hover:text-blue-600">{selectedProject?.name || "Project"}</Link>
+                ) : <span aria-current="page" className="truncate text-slate-900 dark:text-slate-100">{selectedProject?.name || "Project"}</span>}
+                {projectView && <><ChevronRight className="h-4 w-4 shrink-0" /><span aria-current="page" className="truncate text-slate-900 dark:text-slate-100">{formatBreadcrumb(projectView)}</span></>}
+              </>}
+            </nav>
+          )}
           <NavLink
             to={navigationItems[0]?.href || "/"}
             className={cn("flex min-w-0 items-center gap-3", sidebarMode && "lg:hidden")}

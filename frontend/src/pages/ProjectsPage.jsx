@@ -564,6 +564,8 @@ const ProjectsPage = () => {
     const params = new URLSearchParams(location.search);
     if (nextTab === "teams") {
       params.set("tab", "teams");
+      params.delete("projectId");
+      params.delete("view");
     } else {
       params.delete("tab");
     }
@@ -611,14 +613,16 @@ const ProjectsPage = () => {
     if (requestedProjectId) {
       setActiveTab("projects");
       setSelectedProjectId(requestedProjectId);
+    } else if (!routeProjectId) {
+      setSelectedProjectId("");
     }
 
-    if (requestedView === "git-activity") {
+    if (["details", "roadmap", "tasks", "bugs", "git-activity", "git", "settings"].includes(requestedView)) {
       setActiveTab("projects");
       setProjectMode("overview");
-      setProjectPanelView("git-activity");
+      setProjectPanelView(requestedView);
     }
-  }, [location.search, location.state?.projectPanelView, location.state?.selectedProjectId]);
+  }, [location.search, location.state?.projectPanelView, location.state?.selectedProjectId, routeProjectId]);
 
   useEffect(() => {
     if (!routeProjectId) return;
@@ -1559,20 +1563,19 @@ const ProjectsPage = () => {
   );
 
   useEffect(() => {
-    setProjectDetailView("overview");
     const params = new URLSearchParams(location.search);
     const requestedProjectId =
       params.get("projectId") || location.state?.selectedProjectId || "";
     const requestedView =
       params.get("view") || location.state?.projectPanelView || "";
-    const shouldRestoreGitActivity =
-      requestedProjectId === selectedProject?._id && requestedView === "git-activity";
+    setProjectDetailView(["tasks", "bugs"].includes(requestedView) ? requestedView : "overview");
+    const restoredView = requestedProjectId === selectedProject?._id &&
+      ["details", "roadmap", "tasks", "bugs", "git-activity", "git", "settings"].includes(requestedView)
+      ? requestedView : "details";
     setProjectPanelView(
       routeProjectId
         ? "ai-assist"
-        : shouldRestoreGitActivity
-          ? "git-activity"
-          : "details"
+        : restoredView
     );
     setSettingsTeamId("");
     setSettingsError("");
@@ -2055,6 +2058,7 @@ const ProjectsPage = () => {
                           return;
                         }
                         setSelectedProjectId(project._id);
+                        navigate(`/projects?projectId=${encodeURIComponent(project._id)}`);
                       }}
                     >
                       <span
@@ -2362,8 +2366,10 @@ const ProjectsPage = () => {
                         onClick={() => {
                           setProjectPanelView("details");
                           setProjectDetailView(detail === "settings" ? "overview" : detail);
-                          if (routeProjectId) {
-                            navigate(`/projects?projectId=${selectedProject._id}`);
+                          if (routeProjectId || ["tasks", "bugs"].includes(detail)) {
+                            const params = new URLSearchParams({ projectId: selectedProject._id });
+                            if (["tasks", "bugs"].includes(detail)) params.set("view", detail);
+                            navigate(`/projects?${params}`);
                           }
                         }}
                       >
@@ -2419,9 +2425,9 @@ const ProjectsPage = () => {
                             return;
                           }
 
-                          if (routeProjectId) {
-                            navigate(`/projects?projectId=${selectedProject._id}`);
-                          }
+                          const params = new URLSearchParams({ projectId: selectedProject._id });
+                          if (id !== "details") params.set("view", id);
+                          navigate(`/projects?${params}`);
 
                           setProjectPanelView(id);
                           if (detail) {
