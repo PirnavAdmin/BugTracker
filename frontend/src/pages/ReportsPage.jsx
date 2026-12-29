@@ -1817,7 +1817,8 @@ const QaAnalyticsDashboard = ({ user }) => {
   if (isLoading) return <ReportsLoading title="My QA Analytics" subtitle="Loading your testing activity and quality metrics." />;
 
   return (
-    <div className="space-y-5">
+    <>
+    <div className="space-y-5 print:hidden">
       <Card className="rounded-[18px] border-blue-100 bg-white/92 shadow-[0_20px_50px_-40px_rgba(37,99,235,0.55)] dark:border-slate-800 dark:bg-slate-900/90">
         <CardContent className="p-4">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
@@ -1856,6 +1857,9 @@ const QaAnalyticsDashboard = ({ user }) => {
                 <option value="90">90 Days</option>
               </select>
               <Button type="button" variant="outline" onClick={resetFilters}>Reset</Button>
+              <Button type="button" variant="outline" onClick={() => window.print()}>
+                <FileText className="mr-2 h-4 w-4" /> Export PDF
+              </Button>
             </div>
           </div>
         </CardContent>
@@ -2010,6 +2014,8 @@ const QaAnalyticsDashboard = ({ user }) => {
         {recentActivity.length ? <div className="space-y-3">{recentActivity.map((item) => <div key={item.id} className="flex gap-3 rounded-xl border border-slate-200 bg-white/80 p-3"><span className="mt-1 h-2.5 w-2.5 rounded-full bg-blue-500" /><div className="min-w-0"><p className="text-sm font-semibold text-slate-950">{item.title}</p><p className="mt-0.5 text-xs text-slate-500">{item.meta} · {item.time ? formatDateTime(item.time) : "—"}</p></div></div>)}</div> : <QaEmptyState icon={CalendarClock} title="No QA activity yet" />}
       </AnalyticsPanel>
     </div>
+    <PrintedBugList rows={bugs} reportTitle="QA Bug Report" />
+    </>
   );
 };
 
@@ -2607,7 +2613,8 @@ const DeveloperReportsDashboard = ({ user }) => {
     developerInsights[0];
 
   return (
-    <div className="space-y-6">
+    <>
+    <div className="space-y-6 print:hidden">
       <div className="rounded-[18px] border border-white/65 bg-slate-50/95 p-3 shadow-[0_18px_42px_-34px_rgba(15,23,42,0.45)] backdrop-blur-xl dark:border-white/10 dark:bg-slate-900/92">
         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_0.8fr_0.8fr_auto]">
           <select className={developerFilterControlClass} value={draftFilters.projectId} onChange={(e) => updateFilter("projectId", e.target.value)}>
@@ -2638,6 +2645,9 @@ const DeveloperReportsDashboard = ({ user }) => {
             ))}
           </select>
           <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => window.print()}>
+              <FileText className="mr-2 h-4 w-4" /> Export PDF
+            </Button>
             <Button size="sm" onClick={applyFilters} className="h-11 px-4 text-sm">Apply</Button>
             <Button size="sm" variant="ghost" onClick={resetFilters} className="h-11 px-3 text-sm">Reset</Button>
           </div>
@@ -2758,6 +2768,8 @@ const DeveloperReportsDashboard = ({ user }) => {
         </AnalyticsPanel>
       </div>
     </div>
+    <PrintedBugList rows={bugSourceIssues} reportTitle="Developer Bug Report" />
+    </>
   );
 };
 const KpiMiniCard = ({ title, value, icon: Icon, tone = "blue" }) => {
@@ -5045,6 +5057,41 @@ const JiraBarChart = ({ data = [], bars = [{ key: "value", color: "#2563eb" }], 
   );
 };
 
+const PrintedBugList = ({ rows, reportTitle }) => (
+  <div className="hidden print:block print:mt-4">
+    {reportTitle ? (
+      <div className="mb-4 border-b border-slate-300 pb-3">
+        <h1 className="text-xl font-bold text-slate-950">{reportTitle}</h1>
+        <p className="mt-1 text-sm text-slate-600">Total bugs {rows.length} · Closed {rows.filter(isClosed).length} · Ready for QA {rows.filter(isReadyForQa).length}</p>
+      </div>
+    ) : null}
+    <h2 className="mb-2 text-sm font-bold text-slate-950">All bugs</h2>
+    <p className="mb-2 text-xs text-slate-600">{rows.length} matching records</p>
+    <table className="w-full table-fixed text-left text-xs text-slate-950">
+      <thead>
+        <tr className="border-b border-slate-300">
+          <th>Key</th><th>Title</th><th>Project</th><th>Owner</th>
+          <th>Tester</th><th>Status</th><th>Priority</th><th>Updated</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((issue) => (
+          <tr key={issue._id} className="border-b border-slate-200 align-top [overflow-wrap:anywhere]">
+            <td>{getIssueDisplayKey(issue)}</td>
+            <td>{issue.title}</td>
+            <td>{issue.project?.name || "Unknown"}</td>
+            <td>{resolveReportOwner(issue)}</td>
+            <td>{resolveBugTesterLabel(issue)}</td>
+            <td>{getIssueStatusLabel(issue.status)}</td>
+            <td>{issue.priority || "None"}</td>
+            <td>{formatDateTime(issue.updatedAt || issue.createdAt)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
 const JiraDrilldown = ({ rows = [], title, onClear }) => (
   <JiraPanel title={title || "Drill-down"}>
     <div className="mb-3 flex items-center justify-between gap-3">
@@ -6863,6 +6910,8 @@ const JiraReportsDashboard = () => {
         ) : (
           renderPage()
         )}
+
+        {!isLoading && !error && activePage === "bugs" ? <PrintedBugList rows={bugIssues} /> : null}
 
         {/* ======================================================== */}
         {/* EXECUTIVE PRINT TEMPLATE FOOTER (Rendered only on Print/PDF) */}
