@@ -2497,6 +2497,8 @@ const DeveloperReportsDashboard = ({ user }) => {
     "border-rose-200 bg-gradient-to-br from-rose-50 to-red-100/70 hover:border-rose-400 hover:shadow-rose-200/70",
     "border-slate-200 bg-gradient-to-br from-slate-50 to-blue-100/70 hover:border-slate-400 hover:shadow-slate-200/70",
   ];
+  const developerMetricCardClass =
+    "group cursor-default rounded-xl border p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg dark:border-slate-700 dark:from-slate-900 dark:to-slate-800 dark:hover:border-slate-500 dark:hover:shadow-black/20";
 
   const getWorkloadHealth = (assigned) => {
     if (assigned > 15) return { label: "Overloaded", tone: "bg-rose-500" };
@@ -2658,12 +2660,12 @@ const DeveloperReportsDashboard = ({ user }) => {
         <div className="grid gap-6 xl:grid-cols-2">
           <AnalyticsPanel title="Task Delivery Performance" description="Task workflow only — no bug or QA metrics are mixed into this section.">
             <div className="grid gap-3 sm:grid-cols-2">
-              {taskDeliveryRows.map((metric, index) => <div key={metric.label} className={cn("group cursor-default rounded-xl border p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg", taskCardTones[index % taskCardTones.length])}><p className="text-xs font-semibold uppercase tracking-wide text-slate-500 transition-colors group-hover:text-slate-700">{metric.label}</p><p className="mt-1 text-2xl font-bold text-slate-950">{metric.value}</p><p className="mt-1 text-xs text-slate-500">{metric.helper}</p></div>)}
+              {taskDeliveryRows.map((metric, index) => <div key={metric.label} className={cn(developerMetricCardClass, taskCardTones[index % taskCardTones.length])}><p className="text-xs font-semibold uppercase tracking-wide text-slate-500 transition-colors group-hover:text-slate-700">{metric.label}</p><p className="mt-1 text-2xl font-bold text-slate-950">{metric.value}</p><p className="mt-1 text-xs text-slate-500">{metric.helper}</p></div>)}
             </div>
           </AnalyticsPanel>
           <AnalyticsPanel title="Bug Delivery & QA Quality" description="Bug lifecycle and QA outcomes only — kept distinct from task performance.">
             <div className="grid gap-3 sm:grid-cols-2">
-              {bugDeliveryRows.map((metric, index) => <div key={metric.label} className={cn("group cursor-default rounded-xl border p-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg", bugCardTones[index % bugCardTones.length])}><p className="text-xs font-semibold uppercase tracking-wide text-slate-500 transition-colors group-hover:text-slate-700">{metric.label}</p><p className="mt-1 text-2xl font-bold text-slate-950">{metric.value}</p><p className="mt-1 text-xs text-slate-500">{metric.helper}</p></div>)}
+              {bugDeliveryRows.map((metric, index) => <div key={metric.label} className={cn(developerMetricCardClass, bugCardTones[index % bugCardTones.length])}><p className="text-xs font-semibold uppercase tracking-wide text-slate-500 transition-colors group-hover:text-slate-700">{metric.label}</p><p className="mt-1 text-2xl font-bold text-slate-950">{metric.value}</p><p className="mt-1 text-xs text-slate-500">{metric.helper}</p></div>)}
             </div>
           </AnalyticsPanel>
         </div>

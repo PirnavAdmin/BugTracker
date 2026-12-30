@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, House, LockKeyhole, Mail } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import pirnavLogo from "@/assets/pirnav-logo.png";
 import { loginRequest, registerRequest, requestPasswordReset, resetPassword } from "@/lib/api";
@@ -297,6 +297,13 @@ export default function LoginPage({ signup = false }) {
             src={pirnavLogo}
             alt="PLUXCODE"
           />
+        </Link>
+        <Link
+          to="/"
+          className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-violet-200 bg-white/85 px-4 py-2.5 text-sm font-bold text-violet-700 shadow-[0_4px_14px_rgba(99,102,241,0.14)] transition hover:border-violet-300 hover:bg-violet-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600 focus-visible:ring-offset-2"
+        >
+          <House aria-hidden="true" size={18} />
+          Home
         </Link>
       </header>
       <div className="pointer-events-none relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 py-4 lg:min-h-0 lg:grid-cols-[1fr_430px] lg:py-2">
