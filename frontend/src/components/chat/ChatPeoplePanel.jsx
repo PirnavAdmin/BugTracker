@@ -13,6 +13,7 @@ import {
   Sparkles,
   UsersRound,
   Video,
+  X,
 } from "lucide-react";
 import StatusIndicator from "@/components/presence/StatusIndicator";
 import EmptyState from "@/components/shared/EmptyState";
@@ -229,9 +230,7 @@ const ChatPeoplePanel = ({
 
   const selectedPerson = useMemo(
     () =>
-      visiblePeople.find((person) => person._id === selectedPersonId) ||
-      visiblePeople[0] ||
-      null,
+      visiblePeople.find((person) => person._id === selectedPersonId) || null,
     [selectedPersonId, visiblePeople]
   );
 
@@ -341,9 +340,20 @@ const ChatPeoplePanel = ({
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                className="pl-10"
+                className={cn("pl-10", search && "pr-9")}
                 placeholder="Search by name, role, email, or team"
               />
+              {search ? (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                  aria-label="Clear people search"
+                  title="Clear search"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              ) : null}
             </div>
 
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -385,7 +395,12 @@ const ChatPeoplePanel = ({
               ))}
             </div>
           ) : visiblePeople.length ? (
-            <div className="grid gap-3.5 md:grid-cols-2">
+            <div
+              className={cn(
+                "grid gap-3.5 md:grid-cols-2",
+                !selectedPerson && "xl:grid-cols-3"
+              )}
+            >
               <AnimatePresence initial={false}>
                 {visiblePeople.map((person) => {
                   const isSelected = selectedPerson?._id === person._id;
@@ -566,7 +581,20 @@ const ChatPeoplePanel = ({
       {/* PLUXCODE Contact Spotlight Sidebar (Teams People detail pane) */}
       {selectedPerson ? (
         <aside className="dashboard-scrollbar hidden w-[340px] shrink-0 flex-col overflow-y-auto border-l border-slate-200 bg-white p-5 xl:flex dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-col items-center text-center">
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setSelectedPersonId("")}
+              className="h-8 w-8 rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              aria-label="Close profile panel"
+              title="Close profile"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="-mt-2 flex flex-col items-center text-center">
             <div className="relative">
               <UserAvatar
                 user={selectedPerson}
