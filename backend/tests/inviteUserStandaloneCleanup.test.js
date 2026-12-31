@@ -27,6 +27,52 @@ const query = (value) => ({
   },
 });
 
+test("inviteUser rejects malformed email addresses before looking up a user", async () => {
+  const originalUserFindOne = User.findOne;
+  let databaseCalls = 0;
+
+  try {
+    User.findOne = () => {
+      databaseCalls += 1;
+      return query(null);
+    };
+
+    const req = {
+      user: {
+        _id: adminId,
+        role: "Admin",
+        workspaceId: currentWorkspaceId,
+        tenantId: currentTenantId,
+      },
+      body: {
+        email: "person..name@example.com",
+        role: "Developer",
+      },
+    };
+
+    let statusCode = 200;
+    const res = {
+      status(code) {
+        statusCode = code;
+        return this;
+      },
+    };
+
+    await assert.rejects(
+      async () => {
+        await inviteUser(req, res, (error) => {
+          if (error) throw error;
+        });
+      },
+      /Please enter a valid email address/
+    );
+    assert.equal(statusCode, 400);
+    assert.equal(databaseCalls, 0);
+  } finally {
+    User.findOne = originalUserFindOne;
+  }
+});
+
 test("inviteUser rejects with 409 if user exists in the current workspace", async () => {
   const originalUserFindOne = User.findOne;
   try {

@@ -25,6 +25,7 @@ const {
 } = require("../utils/userImportCsv");
 const { normalizeTenantId, withTenantFilter } = require("../utils/tenant");
 const { normalizeWorkspaceId } = require("../utils/workspace");
+const { getEmailValidationError } = require("../utils/emailValidation");
 const {
   assertTenantCapacity,
   withTenantLimitLock,
@@ -318,9 +319,10 @@ const inviteUser = asyncHandler(async (req, res) => {
     throw new Error("Email and role are required");
   }
 
-  if (!emailRegex.test(email)) {
+  const emailValidationError = getEmailValidationError(email);
+  if (emailValidationError) {
     res.status(400);
-    throw new Error("Please provide a valid email address");
+    throw new Error(emailValidationError);
   }
 
   if (!User.availableRoles.includes(role)) {

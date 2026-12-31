@@ -2930,7 +2930,7 @@ const buildIssueQueryFromRequest = async (
   const accessibleProjectIds = isGlobalAdminBugQuery
     ? []
     : isDeveloperBugQuery
-      ? await getDeveloperProjectIds(req.user)
+      ? await getBugQueueAccessibleProjectIds(req.user)
       : await getAccessibleProjectIds(req.user);
   const query = {
     ...ACTIVE_ISSUE_QUERY,
