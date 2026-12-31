@@ -66,11 +66,10 @@ router.get("/my", protect, tenantCache({ resource: "tasks" }), getMyIssues);
 router.get("/reported/me", protect, tenantCache({ resource: "bugs" }), getMyReportedBugs);
 router.get("/bucket", protect, tenantCache({ resource: "triage-board" }), getBugBucket);
 router.get("/activity", protect, tenantCache({ resource: "dashboard" }), getRecentIssueActivity);
-router.get("/notifications", protect, tenantCache({ resource: "notifications" }), getNotifications);
+router.get("/notifications", protect, getNotifications);
 router.get(
   "/notifications/unread-count",
   protect,
-  tenantCache({ resource: "notifications" }),
   getUnreadNotificationCount
 );
 router.patch(
