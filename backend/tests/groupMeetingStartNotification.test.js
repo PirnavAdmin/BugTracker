@@ -2,9 +2,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const Notification = require("../models/Notification");
 const socket = require("../socket");
-const { notifyGroupMeetingStarted } = require("../services/notificationService");
+const {
+  createNotification,
+  notifyGroupMeetingStarted,
+} = require("../services/notificationService");
 
-test("group meeting start notifications reach every participant and show the starter", async () => {
+test("group meeting start notifications reach other participants without notifying the starter", async () => {
   const originalCreate = Notification.create;
   const originalEmitToUser = socket.emitToUser;
   const created = [];
@@ -29,9 +32,8 @@ test("group meeting start notifications reach every participant and show the sta
       meetingId: "meeting-1",
     });
 
-    assert.equal(notifications.length, 3);
+    assert.equal(notifications.length, 2);
     assert.deepEqual(created.map(({ recipientId }) => recipientId).sort(), [
-      "host",
       "member-1",
       "member-2",
     ]);
@@ -40,11 +42,40 @@ test("group meeting start notifications reach every participant and show the sta
     assert.equal(created[0].type, "meeting");
     assert.equal(created[0].relatedId, "meeting-1");
     assert.equal(created[0].link, "");
+    assert.deepEqual(emitted.map(({ recipientId }) => recipientId).sort(), [
+      "member-1",
+      "member-2",
+    ]);
     assert.deepEqual(emitted.map(({ event }) => event), [
       "notification_received",
       "notification_received",
-      "notification_received",
     ]);
+  } finally {
+    Notification.create = originalCreate;
+    socket.emitToUser = originalEmitToUser;
+  }
+});
+
+test("createNotification skips self-notifications when recipientId matches actorId", async () => {
+  const originalCreate = Notification.create;
+  const originalEmitToUser = socket.emitToUser;
+  let createCalled = false;
+  Notification.create = async () => {
+    createCalled = true;
+    return {};
+  };
+  socket.emitToUser = () => true;
+
+  try {
+    const result = await createNotification({
+      recipientId: "user-1",
+      actorId: "user-1",
+      text: "Meeting started",
+      type: "meeting",
+    });
+
+    assert.equal(result, null);
+    assert.equal(createCalled, false);
   } finally {
     Notification.create = originalCreate;
     socket.emitToUser = originalEmitToUser;
