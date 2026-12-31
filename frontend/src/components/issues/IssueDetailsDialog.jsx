@@ -1267,7 +1267,7 @@ const IssueDetailsDialog = ({
         {isIssueInfoOpen ? (
           <div
             className={cn(
-              "absolute right-4 top-16 z-[74] w-[min(420px,calc(100vw-2rem))] rounded-2xl border border-blue-100 bg-white p-4 shadow-2xl",
+              "absolute right-4 top-16 z-[74] max-h-[calc(100dvh-7rem)] w-[min(420px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-blue-100 bg-white p-4 shadow-2xl",
               compactDrawer && "right-3 top-14"
             )}
           >
@@ -1355,14 +1355,14 @@ const IssueDetailsDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className={cn("min-h-0 min-w-0 overflow-hidden", compactDrawer && "overflow-y-auto overscroll-contain scroll-smooth px-4 py-4")}>
-        <div className={cn("grid h-full min-h-0 min-w-0 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] xl:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]", compactDrawer && "h-auto gap-4 overflow-visible lg:grid-cols-1")}>
+        <div className={cn("min-h-0 min-w-0 overflow-y-auto overscroll-contain lg:overflow-hidden", compactDrawer && "overflow-y-auto overscroll-contain scroll-smooth px-4 py-4")}>
+        <div className={cn("grid min-h-0 min-w-0 grid-cols-1 lg:h-full lg:overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] xl:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]", compactDrawer && "h-auto gap-4 overflow-visible lg:grid-cols-1")}>
           <section className={cn("min-h-0 min-w-0 space-y-6 overflow-y-auto overscroll-contain bg-white p-4 sm:p-6", compactDrawer && "overflow-visible p-0")}>
             <div className="rounded-[28px] border border-slate-200/80 bg-gradient-to-br from-slate-50 to-white p-5 shadow-[0_18px_50px_-42px_rgba(15,23,42,0.5)] dark:border-slate-800 dark:from-slate-900/80 dark:to-slate-950/80 dark:shadow-none">
               <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">
                 Description
               </p>
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-700 dark:text-slate-200">
+              <p tabIndex={0} aria-label="Description" className="mt-3 max-h-[min(30vh,20rem)] overflow-y-auto whitespace-pre-wrap break-words pr-2 text-sm leading-7 text-slate-700 dark:text-slate-200">
                 {issue.description || "No detailed description has been added yet."}
               </p>
             </div>
