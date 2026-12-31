@@ -336,7 +336,7 @@ const ChatPeoplePanel = ({
           </div>
 
           <div className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-center">
-            <div className="relative max-w-md flex-1">
+            <div className="relative w-full shrink-0 xl:w-64">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
                 value={search}
@@ -346,7 +346,7 @@ const ChatPeoplePanel = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               {[
                 { id: "all", label: `All (${people.length})` },
                 { id: "online", label: `Online (${onlineCount})` },
