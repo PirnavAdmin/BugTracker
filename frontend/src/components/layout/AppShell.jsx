@@ -60,6 +60,7 @@ const AppShell = () => {
     .filter((item) => item.id !== "chat");
   const sidebarIcons = { dashboard: LayoutDashboard, projects: FolderKanban, backlog: Layers3, stories: BookOpen, tasks: ListTodo, bugs: Bug, reports: BarChart3, activity: Activity };
   const isChatPage = location.pathname === "/chat";
+  const isCollaborationActive = isChatPage;
   const isProjectsPage =
     location.pathname === "/projects" || location.pathname.startsWith("/projects/");
   const usesInternalScroll = isChatPage || isProjectsPage;
@@ -131,7 +132,7 @@ const AppShell = () => {
             </nav>
             <div className="mt-4 border-t border-slate-200 pt-4 dark:border-slate-700">
               {sidebarOpen && <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">Collaboration</p>}
-              <button type="button" title="Collaboration" aria-label="Collaboration" aria-expanded={collaborationOpen} onClick={() => setCollaborationOpen((open) => !open)} className="flex w-full items-center justify-center gap-3 rounded-xl bg-blue-100 px-3 py-2.5 text-sm font-semibold text-blue-700">
+              <button type="button" title="Collaboration" aria-label="Collaboration" aria-expanded={collaborationOpen} onClick={() => setCollaborationOpen((open) => !open)} className={cn("flex w-full items-center justify-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold", isCollaborationActive ? "bg-blue-100 text-blue-700" : "text-slate-600 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800")}>
                 <UsersRound className="h-4 w-4" />{sidebarOpen && <>Collaboration<ChevronDown className={cn("ml-auto h-4 w-4", collaborationOpen && "rotate-180")} /></>}
               </button>
               {collaborationOpen && <nav aria-label="Collaboration" className={cn("mt-1 space-y-1", sidebarOpen && "pl-2")}>
