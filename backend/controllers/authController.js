@@ -2,8 +2,11 @@ const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
 const User = require("../models/User");
+const PlatformCompany = require("../models/PlatformCompany");
+const PlatformSubscription = require("../models/PlatformSubscription");
 const TeamMember = require("../models/TeamMember");
 const Team = require("../models/Team");
+const platformCompanyService = require("../services/platformCompanyService");
 const { sendWorkspaceEmail } = require("../services/emailService");
 const { publicSmtpFailure } = require("../utils/smtpDelivery");
 const asyncHandler = require("../utils/asyncHandler");
@@ -14,6 +17,7 @@ const {
   normalizeWorkspaceId,
 } = require("../utils/workspace");
 const { normalizeTenantId, withTenantFilter } = require("../utils/tenant");
+const { ROLE_ADMIN } = require("../utils/roles");
 const { deleteS3Object, uploadToS3 } = require("../utils/s3");
 const { confirmStorage, releaseStorage, reserveStorage } = require("../services/storageUsageService");
 const { getEmailValidationError } = require("../utils/emailValidation");
@@ -203,10 +207,17 @@ const syncUserForAuth = async (user, password) => {
 
 const register = asyncHandler(async (req, res) => {
   const { name, email, password, role } = req.body;
+  const isFreeWorkspaceSignup =
+    typeof req.body?.planId === "string" &&
+    req.body.planId.trim().toLowerCase() === "free";
   const normalizedName = typeof name === "string" ? name.trim() : "";
   const emailValidationError = getEmailValidationError(email);
   const normalizedEmail = typeof email === "string" ? email.toLowerCase().trim() : "";
-  const normalizedRole = typeof role === "string" ? role.trim() : "";
+  const normalizedRole = isFreeWorkspaceSignup
+    ? ROLE_ADMIN
+    : typeof role === "string"
+      ? role.trim()
+      : "";
 
   console.log("[auth] Register request body:", {
     ...req.body,
@@ -221,7 +232,7 @@ const register = asyncHandler(async (req, res) => {
     throw new Error(emailValidationError);
   }
 
-  if (!normalizedName || !password || !normalizedRole) {
+  if (!normalizedName || !password || (!normalizedRole && !isFreeWorkspaceSignup)) {
     res.status(400);
     throw new Error("Name, password, and role are required");
   }
@@ -233,7 +244,7 @@ const register = asyncHandler(async (req, res) => {
     throw new Error(passwordValidationMessage);
   }
 
-  if (!User.availableRoles.includes(normalizedRole)) {
+  if (!isFreeWorkspaceSignup && !User.availableRoles.includes(normalizedRole)) {
     res.status(400);
     throw new Error(`Role must be one of ${User.availableRoles.join(", ")}`);
   }
@@ -243,6 +254,61 @@ const register = asyncHandler(async (req, res) => {
   if (existingUser) {
     res.status(409);
     throw new Error("An account with that email already exists");
+  }
+
+  if (isFreeWorkspaceSignup) {
+    let company;
+    let user;
+    try {
+      company = await platformCompanyService.createCompany(
+        {
+          name: `${normalizedName} Workspace`,
+          email: normalizedEmail,
+          contactPerson: normalizedName,
+          contactEmail: normalizedEmail,
+          planId: "free",
+          status: "Active",
+        },
+        res
+      );
+      user = await User.create({
+        name: normalizedName,
+        email: normalizedEmail,
+        password,
+        role: ROLE_ADMIN,
+        workspaceId: createWorkspaceId(),
+        tenantId: normalizeTenantId(company.tenantId),
+      });
+      const linkedCompany = await PlatformCompany.findByIdAndUpdate(
+        company._id,
+        { adminUserId: user._id }
+      );
+      if (!linkedCompany) {
+        throw new Error("Workspace could not be associated with its creator");
+      }
+    } catch (error) {
+      if (company?._id) {
+        await Promise.allSettled([
+          ...(user?._id ? [User.deleteOne({ _id: user._id })] : []),
+          PlatformSubscription.deleteMany({ companyId: company._id }),
+          PlatformCompany.deleteOne({ _id: company._id }),
+        ]);
+      }
+      if (
+        error?.code === 11000 &&
+        (error.keyPattern?.email || error.keyValue?.email)
+      ) {
+        res.status(409);
+        throw new Error("An account with that email already exists");
+      }
+      throw error;
+    }
+
+    res.status(201).json({
+      message: "Workspace created successfully.",
+      ...(await buildAuthPayload(user)),
+    });
+    return;
   }
 
   const workspaceId = createWorkspaceId();

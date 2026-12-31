@@ -12,9 +12,10 @@ import {
   UserRound,
   UserRoundPlus,
 } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import pirnavLogo from "@/assets/pirnav-logo.png";
 import SocialAuthButtons from "@/components/auth/SocialAuthButtons";
+import { useAuth } from "@/hooks/use-auth";
 import { registerRequest } from "@/lib/api";
 import { getEmailValidationError } from "@/lib/emailValidation";
 import "./RegisterPage.css";
@@ -51,7 +52,11 @@ const getFieldErrors = (form) => ({
 });
 
 const RegisterPage = () => {
+  const location = useLocation();
   const navigate = useNavigate();
+  const { setAuthSession } = useAuth();
+  const isFreePlanSignup =
+    new URLSearchParams(location.search).get("plan")?.trim().toLowerCase() === "free";
   const [form, setForm] = useState(initialForm);
   const [touched, setTouched] = useState({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -65,9 +70,15 @@ const RegisterPage = () => {
         name: form.name.trim(),
         email: form.email.trim().toLowerCase(),
         password: form.password,
-        role: "Developer",
+        role: isFreePlanSignup ? "Admin" : "Developer",
+        ...(isFreePlanSignup ? { planId: "free" } : {}),
       }),
-    onSuccess: () => {
+    onSuccess: (data) => {
+      if (isFreePlanSignup) {
+        setAuthSession(data, { freshLogin: true });
+        navigate("/admin/dashboard", { replace: true, state: null });
+        return;
+      }
       navigate("/login", {
         replace: true,
         state: { email: form.email.trim().toLowerCase(), mode: "login" },
@@ -125,6 +136,11 @@ const RegisterPage = () => {
               <span className="cc-register-eyebrow-dot" />
               One workspace for your team
             </p>
+            {isFreePlanSignup && (
+              <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-800">
+                Free plan selected · up to 5 users · 2 projects · 1 GB storage
+              </p>
+            )}
             <h1 id="register-heading">
               Join PLUXCODE
               <span>Build. Collaborate. Grow.</span>

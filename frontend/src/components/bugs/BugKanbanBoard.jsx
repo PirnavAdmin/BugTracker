@@ -161,13 +161,6 @@ const BugKanbanBoard = ({
       onDragCancel={() => setActiveIssueId("")}
     >
       <div
-        ref={topScrollRef}
-        className="-mx-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-gutter:stable]"
-        onScroll={(event) => syncHorizontalScroll(event.currentTarget, boardScrollRef.current)}
-      >
-        <div className="h-1 px-1" style={{ minWidth: boardGridStyle.minWidth }} />
-      </div>
-      <div
         ref={boardScrollRef}
         className="-mx-1 overflow-x-auto overscroll-x-contain pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onScroll={(event) => syncHorizontalScroll(event.currentTarget, topScrollRef.current)}
@@ -192,6 +185,13 @@ const BugKanbanBoard = ({
             />
           ))}
         </div>
+      </div>
+      <div
+        ref={topScrollRef}
+        className="-mx-1 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-gutter:stable]"
+        onScroll={(event) => syncHorizontalScroll(event.currentTarget, boardScrollRef.current)}
+      >
+        <div className="h-1 px-1" style={{ minWidth: boardGridStyle.minWidth }} />
       </div>
 
       <DragOverlay dropAnimation={{ duration: 180, easing: "ease-out" }}>
