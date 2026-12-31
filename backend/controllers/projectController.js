@@ -29,6 +29,7 @@ const {
   summarizeTeams,
 } = require("../utils/projectTeamDiagnostics");
 const { ISSUE_STATUS } = require("../utils/issueStatus");
+const { ISSUE_TYPES } = require("../utils/issueTypes");
 const { attachMembersToTeams } = require("../utils/teamRelations");
 const { normalizeTenantId, withTenantFilter } = require("../utils/tenant");
 const { normalizeWorkspaceId } = require("../utils/workspace");
@@ -144,6 +145,33 @@ const normalizeAiReviewState = (review = {}) => {
   };
 };
 
+const createResetAiReviewState = () => ({
+  status: "NOT_REVIEWED",
+  score: null,
+  findings: [],
+});
+
+const resolveSyncedAiReview = ({
+  existingActivities = [],
+  nextCommitSha = "",
+} = {}) => {
+  const normalizedNextSha = normalizeString(nextCommitSha);
+
+  if (!normalizedNextSha) {
+    return createResetAiReviewState();
+  }
+
+  const matchedActivity = (Array.isArray(existingActivities) ? existingActivities : [])
+    .map((activity) => activity?.toObject?.() || activity)
+    .find(
+      (activity) =>
+        normalizeString(activity?.commitSha) === normalizedNextSha &&
+        activity?.aiReview
+    );
+
+  return matchedActivity ? matchedActivity.aiReview : createResetAiReviewState();
+};
+
 const normalizeGitActivityEntry = (activity = {}, fallback = {}) => ({
   commitSha: normalizeString(activity.commitSha, fallback.commitSha || ""),
   commitMessage: normalizeString(activity.commitMessage, fallback.commitMessage || ""),
@@ -204,6 +232,7 @@ const buildGitActivityEntriesFromGitHubCommits = ({
   branch = "",
   commits = [],
   latestCommitDetails = null,
+  existingActivities = [],
 } = {}) =>
   (Array.isArray(commits) ? commits : [])
     .map((commit) => {
@@ -228,6 +257,10 @@ const buildGitActivityEntriesFromGitHubCommits = ({
         deletions: isLatestCommit ? latestCommitDetails?.stats?.deletions : null,
         modulesChanged: [],
         qaStatus: "Waiting for QA",
+        aiReview: resolveSyncedAiReview({
+          existingActivities,
+          nextCommitSha: commitSha,
+        }),
         event: "sync",
       });
     })
@@ -1179,7 +1212,7 @@ const getProjects = asyncHandler(async (req, res) => {
   const serializedProjects = await serializeProjectsWithRelations(projects);
   const projectDataDurationMs = performance.now() - projectDataStartedAt;
   const issueCountsStartedAt = performance.now();
-  const issueCounts = await Issue.aggregate([
+  const issueMetrics = await Issue.aggregate([
     {
       $match: {
         projectId: {
@@ -1191,12 +1224,31 @@ const getProjects = asyncHandler(async (req, res) => {
       $group: {
         _id: "$projectId",
         count: { $sum: 1 },
+        completedCount: {
+          $sum: {
+            $cond: [
+              {
+                $or: [
+                  { $in: ["$status", [ISSUE_STATUS.DONE, ISSUE_STATUS.CLOSED]] },
+                  {
+                    $and: [
+                      { $ne: ["$type", ISSUE_TYPES.BUG] },
+                      { $in: ["$status", [ISSUE_STATUS.REJECTED, ISSUE_STATUS.DEFERRED]] },
+                    ],
+                  },
+                ],
+              },
+              1,
+              0,
+            ],
+          },
+        },
       },
     },
   ]);
   const issueCountsDurationMs = performance.now() - issueCountsStartedAt;
-  const issueCountMap = new Map(
-    issueCounts.map((item) => [String(item._id), item.count])
+  const issueMetricsMap = new Map(
+    issueMetrics.map((item) => [String(item._id), item])
   );
 
   res.setHeader(
@@ -1207,10 +1259,16 @@ const getProjects = asyncHandler(async (req, res) => {
   res.status(200).json(
     serializedProjects.map((project) => {
       const { favoriteUserIds = [], ...safeProject } = project;
+      const metrics = issueMetricsMap.get(String(project._id));
+      const issueCount = metrics?.count || 0;
+      const progress = issueCount
+        ? Math.round(((metrics?.completedCount || 0) / issueCount) * 100)
+        : 0;
 
       return {
         ...safeProject,
-        issueCount: issueCountMap.get(String(project._id)) || 0,
+        issueCount,
+        progress,
         isFavorite: favoriteUserIds.some(
           (favoriteUserId) => String(favoriteUserId) === String(userId)
         ),
@@ -1821,6 +1879,10 @@ const updateProjectDeliveryWorkflow = asyncHandler(async (req, res) => {
         branch: git.defaultBranch,
         commits: testResult.commits,
         latestCommitDetails: testResult.latestCommitDetails,
+        existingActivities: [
+          project.latestGitActivity,
+          ...(Array.isArray(project.gitActivityHistory) ? project.gitActivityHistory : []),
+        ],
       });
 
       if (syncedCommitActivities.length) {
@@ -1976,13 +2038,27 @@ const syncProjectGitRepository = asyncHandler(async (req, res) => {
     );
 
     project.git = nextGit;
+    const existingLatestActivity =
+      project.latestGitActivity?.toObject?.() || project.latestGitActivity || {};
+    const existingActivities = [
+      existingLatestActivity,
+      ...(Array.isArray(project.gitActivityHistory) ? project.gitActivityHistory : []),
+    ];
+    const existingCommitSha = normalizeString(existingLatestActivity.commitSha);
+    const nextCommitSha = normalizeString(result.status.latestCommitHash);
+    const isSameCommit = Boolean(
+      existingCommitSha && nextCommitSha && existingCommitSha === nextCommitSha
+    );
     const syncedActivity = normalizeGitActivityEntry({
-      ...(project.latestGitActivity?.toObject?.() || project.latestGitActivity || {}),
-      commitSha: result.status.latestCommitHash,
+      ...existingLatestActivity,
+      commitSha: nextCommitSha,
       commitMessage: result.status.latestCommitMessage,
       branch: git.defaultBranch,
       pushedAt: result.status.lastPushTime,
       pushedByName: req.user.name || req.user.email || "CureCode",
+      aiReview: isSameCommit
+        ? existingLatestActivity.aiReview
+        : createResetAiReviewState(),
       event: "sync",
     });
 
@@ -1992,6 +2068,7 @@ const syncProjectGitRepository = asyncHandler(async (req, res) => {
       branch: git.defaultBranch,
       commits: result.commits,
       latestCommitDetails: result.latestCommitDetails,
+      existingActivities,
     });
     const activitiesToStore = syncedCommitActivities.length
       ? syncedCommitActivities

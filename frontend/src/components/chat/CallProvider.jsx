@@ -351,16 +351,16 @@ const RemoteMedia = ({
   return (
     <>
       {!hasVideo ? (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-slate-800 text-white">
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-blue-50 via-white to-violet-50 text-slate-900">
           <UserAvatar
             user={user}
             name={name}
-            className="h-24 w-24 rounded-2xl border border-white/15"
+            className="h-24 w-24 rounded-2xl border border-blue-100 shadow-sm"
             fallbackClassName="text-3xl"
           />
           <div className="text-center">
-            <p className="text-sm font-bold text-white/90">{name}</p>
-            <p className="text-xs font-semibold text-white/45">Camera is off</p>
+            <p className="text-sm font-bold text-slate-900">{name}</p>
+            <p className="text-xs font-semibold text-slate-500">Camera is off</p>
           </div>
         </div>
       ) : null}
@@ -424,21 +424,21 @@ const LocalVideo = ({ stream, user, showVideo = true, compact = false }) => {
     return (
       <div
         className={cn(
-          "flex h-full flex-col items-center justify-center bg-slate-800 text-white",
+          "flex h-full flex-col items-center justify-center bg-gradient-to-br from-blue-50 via-white to-violet-50 text-slate-900",
           compact ? "gap-0" : "gap-3"
         )}
       >
         <UserAvatar
           user={user}
           className={cn(
-            "rounded-2xl border border-white/15",
+            "rounded-2xl border border-blue-100 shadow-sm",
             compact ? "h-20 w-20" : "h-24 w-24"
           )}
           fallbackClassName={compact ? "text-2xl" : "text-3xl"}
         />
         <div className={cn("text-center", compact && "sr-only")}>
-          <p className="text-sm font-bold text-white/90">You</p>
-          <p className="text-xs font-semibold text-white/45">Camera is off</p>
+          <p className="text-sm font-bold text-slate-900">You</p>
+          <p className="text-xs font-semibold text-slate-500">Camera is off</p>
         </div>
       </div>
     );
@@ -463,7 +463,7 @@ const ParticipantPlaceholder = ({
 }) => (
   <div
     className={cn(
-      "flex h-full flex-col items-center justify-center gap-3 bg-slate-800 text-white",
+      "flex h-full flex-col items-center justify-center gap-3 bg-gradient-to-br from-blue-50 via-white to-violet-50 text-slate-900",
       compact && "gap-2"
     )}
   >
@@ -471,14 +471,14 @@ const ParticipantPlaceholder = ({
       user={user}
       name={name}
       className={cn(
-        "rounded-2xl border border-white/15",
+        "rounded-2xl border border-blue-100 shadow-sm",
         compact ? "h-16 w-16" : "h-28 w-28"
       )}
       fallbackClassName={compact ? "text-xl" : "text-3xl"}
     />
     <div className="text-center">
-      <p className={cn("font-bold text-white/90", compact ? "text-xs" : "text-lg")}>{name}</p>
-      <p className={cn("font-semibold text-white/45", compact ? "text-[11px]" : "text-sm")}>
+      <p className={cn("font-bold text-slate-900", compact ? "text-xs" : "text-lg")}>{name}</p>
+      <p className={cn("font-semibold text-slate-500", compact ? "text-[11px]" : "text-sm")}>
         {subtitle}
       </p>
     </div>
@@ -541,6 +541,8 @@ export const CallProvider = ({ children }) => {
   const [callSetup, setCallSetup] = useState(null);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [peerStatuses, setPeerStatuses] = useState({});
+  const [activeSpeakers, setActiveSpeakers] = useState({});
+  const speakerActivityRef = useRef(new Map());
   const peersRef = useRef(new Map());
   const pendingCandidatesRef = useRef(new Map());
   const processedCandidatesRef = useRef(new Map());
@@ -569,6 +571,15 @@ export const CallProvider = ({ children }) => {
   useEffect(() => {
     activeCallRef.current = activeCall;
   }, [activeCall]);
+
+  useEffect(() => {
+    if (!error) {
+      return undefined;
+    }
+
+    const timeoutId = window.setTimeout(() => setError(""), 5000);
+    return () => window.clearTimeout(timeoutId);
+  }, [error]);
 
   const updateRemoteStream = useCallback((userId, stream) => {
     const normalizedUserId = String(userId);
@@ -1310,7 +1321,11 @@ export const CallProvider = ({ children }) => {
             callStartPendingRef.current = false;
             if (!response?.ok) {
               stopStreams();
-              setError(response?.error || "Unable to start call.");
+              setError(
+                response?.error === "Conversation not found or inaccessible"
+                  ? "This conversation is no longer available. Reopen Chat and choose an accessible conversation."
+                  : response?.error || "Unable to start call."
+              );
             }
           }
         );
@@ -2287,6 +2302,54 @@ export const CallProvider = ({ children }) => {
     });
   }, [isMuted]);
 
+  useEffect(() => {
+    if (!activeCall) {
+      speakerActivityRef.current.clear();
+      setActiveSpeakers({});
+      return undefined;
+    }
+
+    let checking = false;
+    const checkSpeakers = async () => {
+      if (checking) return;
+      checking = true;
+      const speakingNow = new Set();
+      await Promise.all(Array.from(peersRef.current.entries()).map(async ([userId, peer]) => {
+        try {
+          const stats = await peer.getStats();
+          stats.forEach((report) => {
+            if (
+              report.type === "inbound-rtp" &&
+              (report.kind || report.mediaType) === "audio" &&
+              Number(report.audioLevel) > 0.018
+            ) {
+              speakingNow.add(userId);
+            }
+          });
+        } catch {
+          // A peer can close while its audio level is being sampled.
+        }
+      }));
+
+      const now = Date.now();
+      speakingNow.forEach((userId) => speakerActivityRef.current.set(userId, now));
+      const nextSpeakers = {};
+      speakerActivityRef.current.forEach((lastSpokeAt, userId) => {
+        if (now - lastSpokeAt <= 800 && peersRef.current.has(userId)) {
+          nextSpeakers[userId] = true;
+        } else {
+          speakerActivityRef.current.delete(userId);
+        }
+      });
+      setActiveSpeakers(nextSpeakers);
+      checking = false;
+    };
+
+    const intervalId = window.setInterval(checkSpeakers, 300);
+    void checkSpeakers();
+    return () => window.clearInterval(intervalId);
+  }, [activeCall]);
+
   const value = useMemo(
     () => ({
       activeCall,
@@ -2395,9 +2458,13 @@ export const CallProvider = ({ children }) => {
           "relative overflow-hidden rounded-lg border bg-slate-800 shadow-lg",
           featured ? "min-h-full" : compact ? "min-h-[150px]" : "min-h-[210px]",
           stageTileCount === 1 && !compact && !featured && "min-h-full",
-          raisedHands[userId] || ["connected", "completed"].includes(peerStatuses[userId])
-            ? "border-emerald-300/70"
-            : "border-white/10"
+          activeSpeakers[userId]
+            ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-emerald-400/20"
+            : screenSharers[userId]
+              ? "border-violet-400 ring-2 ring-violet-400/70"
+              : raisedHands[userId] || ["connected", "completed"].includes(peerStatuses[userId])
+                ? "border-emerald-300/70"
+                : "border-white/10"
         )}
       >
         <RemoteMedia
@@ -2424,7 +2491,11 @@ export const CallProvider = ({ children }) => {
             compact ? "right-2 top-2 text-[9px]" : "right-3 top-3 text-[10px]"
           )}
         >
-          {screenSharers[userId] ? "Sharing" : getConnectionLabel(userId)}
+          {screenSharers[userId]
+            ? "Sharing"
+            : activeSpeakers[userId]
+              ? "Speaking"
+              : getConnectionLabel(userId)}
         </span>
         {raisedHands[userId] ? (
           <span
@@ -2442,7 +2513,7 @@ export const CallProvider = ({ children }) => {
   const renderCallControls = (className = "") => (
     <div
       className={cn(
-        "pointer-events-auto flex flex-wrap items-center justify-center gap-3 rounded-full border border-white/12 bg-slate-950/78 px-4 py-3 shadow-[0_18px_50px_rgba(15,23,42,0.45)] backdrop-blur-xl",
+        "pointer-events-auto flex flex-wrap items-center justify-center gap-3 rounded-full border border-white/80 bg-white/85 px-4 py-3 text-slate-700 shadow-[0_18px_50px_rgba(55,85,160,0.18)] backdrop-blur-xl",
         className
       )}
     >
@@ -2450,7 +2521,7 @@ export const CallProvider = ({ children }) => {
         type="button"
         variant="ghost"
         size="icon"
-        className={cn("rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white", isMuted && "bg-rose-500")}
+        className={cn("rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-800", isMuted && "bg-rose-500 text-white hover:bg-rose-600 hover:text-white")}
         onClick={toggleMute}
         title="Mute microphone"
         aria-label="Mute microphone"
@@ -2461,7 +2532,7 @@ export const CallProvider = ({ children }) => {
         type="button"
         variant="ghost"
         size="icon"
-        className={cn("rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white", isCameraOff && "bg-rose-500")}
+        className={cn("rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-800", isCameraOff && "bg-rose-500 text-white hover:bg-rose-600 hover:text-white")}
         onClick={toggleCamera}
         title="Toggle camera"
         aria-label="Toggle camera"
@@ -2472,7 +2543,7 @@ export const CallProvider = ({ children }) => {
         type="button"
         variant="ghost"
         size="icon"
-        className={cn("rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white", isScreenSharing && "bg-emerald-500 text-white")}
+        className={cn("rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-800", isScreenSharing && "bg-emerald-500 text-white hover:bg-emerald-600 hover:text-white")}
         onClick={shareScreen}
         title="Share screen"
         aria-label="Share screen"
@@ -2484,7 +2555,7 @@ export const CallProvider = ({ children }) => {
           type="button"
           variant="ghost"
           size="icon"
-          className={cn("rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white", raisedHands[getId(user)] && "bg-amber-400 text-slate-950")}
+          className={cn("rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-800", raisedHands[getId(user)] && "bg-amber-400 text-slate-950 hover:bg-amber-500")}
           onClick={toggleRaiseHand}
           title="Raise hand"
           aria-label="Raise hand"
@@ -2678,21 +2749,26 @@ export const CallProvider = ({ children }) => {
         );
       })() : null}
       {activeCall && !isMinimized ? (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-950/88 p-2 text-white backdrop-blur-sm sm:p-3">
+        <div className="fixed inset-0 z-[75] flex items-center justify-center bg-[radial-gradient(ellipse_at_top_left,rgba(176,195,255,0.62),transparent_48%),radial-gradient(ellipse_at_bottom_right,rgba(214,190,255,0.55),transparent_45%),rgba(235,243,255,0.78)] p-2 text-slate-900 backdrop-blur-md sm:p-3">
           <div
             ref={callFrameRef}
-            className="relative flex h-[calc(var(--app-viewport-height)-1rem)] max-h-[820px] w-full max-w-6xl flex-col overflow-hidden rounded-[22px] border border-white/12 bg-slate-950 shadow-2xl sm:h-[calc(var(--app-viewport-height)-1.5rem)] sm:rounded-[28px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none [&:fullscreen]:max-w-none [&:fullscreen]:rounded-none [&:fullscreen]:border-0"
+            className="relative flex h-[calc(var(--app-viewport-height)-1rem)] max-h-[900px] w-full max-w-7xl flex-col overflow-hidden rounded-[22px] border border-white/80 bg-[linear-gradient(135deg,rgba(255,255,255,0.98),rgba(244,247,255,0.98)_52%,rgba(238,242,255,0.98))] text-slate-900 shadow-[0_30px_100px_rgba(60,80,150,0.22)] sm:h-[calc(var(--app-viewport-height)-1.5rem)] sm:rounded-[30px] [&:fullscreen]:h-full [&:fullscreen]:max-h-none [&:fullscreen]:max-w-none [&:fullscreen]:rounded-none [&:fullscreen]:border-0"
           >
-            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-5">
-              <div className="min-w-0">
-                <h2 className="truncate text-base font-extrabold sm:text-lg">{callTitle}</h2>
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/55 sm:text-xs">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-blue-100/80 bg-white/70 px-4 py-3 sm:px-6">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-400 to-violet-600 text-sm font-black text-white shadow-md shadow-blue-200/70">P</div>
+                <div className="min-w-0">
+                  <p className="text-xs font-black tracking-[0.16em] text-blue-700">PLUXCODE</p>
+                  <h2 className="truncate text-sm font-bold text-slate-900 sm:text-base">{callTitle}</h2>
+                </div>
+                <div className="hidden h-8 w-px bg-blue-100 sm:block" />
+                <div className="hidden min-w-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500 sm:block sm:text-[11px]">
                   <span>{headerStatusLabel}</span>
-                  <span className="h-1 w-1 rounded-full bg-white/25" />
+                  <span className="mx-2 inline-block h-1.5 w-1.5 rounded-full bg-violet-400 align-middle" />
                   <span>
                     {joinedParticipantCount} participant{joinedParticipantCount === 1 ? "" : "s"}
                   </span>
-                  <span className="h-1 w-1 rounded-full bg-emerald-300/60" />
+                  <span className="mx-2 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" />
                   <span>{hasRemoteParticipants ? "Network stable" : "Waiting for media"}</span>
                 </div>
               </div>
@@ -2701,7 +2777,7 @@ export const CallProvider = ({ children }) => {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className={cn("bg-white/10 text-white hover:bg-white/20 hover:text-white", callSidePanel === "chat" && "bg-blue-600")}
+                  className={cn("bg-blue-50 text-blue-800 hover:bg-blue-100 hover:text-blue-900", callSidePanel === "chat" && "bg-blue-600 text-white hover:bg-blue-700 hover:text-white")}
                   onClick={() => setCallSidePanel((current) => current === "chat" ? "" : "chat")}
                   title="Open meeting chat"
                   aria-label="Open meeting chat"
@@ -2712,7 +2788,7 @@ export const CallProvider = ({ children }) => {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className={cn("bg-white/10 text-white hover:bg-white/20 hover:text-white", callSidePanel === "participants" && "bg-blue-600")}
+                  className={cn("bg-blue-50 text-blue-800 hover:bg-blue-100 hover:text-blue-900", callSidePanel === "participants" && "bg-blue-600 text-white hover:bg-blue-700 hover:text-white")}
                   onClick={() => setCallSidePanel((current) => current === "participants" ? "" : "participants")}
                   title="View participants"
                   aria-label="View participants"
@@ -2723,7 +2799,7 @@ export const CallProvider = ({ children }) => {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                  className="bg-blue-50 text-blue-800 hover:bg-blue-100 hover:text-blue-900"
                   onClick={minimizeCall}
                   title="Minimize call"
                   aria-label="Minimize call"
@@ -2734,7 +2810,7 @@ export const CallProvider = ({ children }) => {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="bg-white/10 text-white hover:bg-white/20 hover:text-white"
+                  className="bg-blue-50 text-blue-800 hover:bg-blue-100 hover:text-blue-900"
                   onClick={enterFullscreen}
                   title="Full screen"
                   aria-label="Full screen"
@@ -2744,9 +2820,9 @@ export const CallProvider = ({ children }) => {
               </div>
             </div>
 
-            <div ref={stageRef} className="call-stage relative min-h-0 flex-1 overflow-hidden bg-slate-900">
+            <div ref={stageRef} className="call-stage relative min-h-0 flex-1 overflow-hidden bg-[radial-gradient(ellipse_at_50%_42%,rgba(255,255,255,0.98),rgba(239,245,255,0.92)_55%,rgba(229,236,255,0.96))]">
               {callSidePanel ? (
-                <aside className="absolute right-0 top-0 bottom-24 z-30 flex w-full max-w-sm flex-col border-l border-white/10 bg-slate-950/95 shadow-2xl backdrop-blur-xl sm:bottom-28">
+                <aside className="absolute right-0 top-0 bottom-24 z-30 flex w-full max-w-sm flex-col border-l border-white/10 bg-slate-950/95 text-white shadow-2xl backdrop-blur-xl sm:bottom-28">
                   <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
                     <h3 className="font-bold">{callSidePanel === "chat" ? "Meeting chat" : "Participants"}</h3>
                     <Button type="button" variant="ghost" size="icon" className="text-white hover:bg-white/10" onClick={() => setCallSidePanel("")} aria-label="Close panel"><Minus className="h-4 w-4" /></Button>
@@ -2850,10 +2926,14 @@ export const CallProvider = ({ children }) => {
                         className={cn(
                           "relative min-h-[210px] overflow-hidden rounded-[22px] border bg-slate-800 shadow-lg transition-all duration-300",
                           stageTileCount === 1 && "min-h-full",
-                          raisedHands[userId] ||
-                            ["connected", "completed"].includes(peerStatuses[userId])
-                            ? "border-emerald-300/70"
-                            : "border-white/10"
+                          activeSpeakers[userId]
+                            ? "border-emerald-400 ring-2 ring-emerald-400/70 shadow-emerald-400/20"
+                            : screenSharers[userId]
+                              ? "border-violet-400 ring-2 ring-violet-400/70"
+                              : raisedHands[userId] ||
+                                  ["connected", "completed"].includes(peerStatuses[userId])
+                                ? "border-emerald-300/70"
+                                : "border-white/10"
                         )}
                       >
                         <RemoteMedia
@@ -2870,8 +2950,15 @@ export const CallProvider = ({ children }) => {
                             {screenSharers[userId] ? <MonitorUp className="h-3.5 w-3.5" /> : null}
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="rounded-full bg-black/55 px-2 py-1 text-[10px] font-black uppercase text-white/70">
-                              {getConnectionLabel(userId)}
+                            <span className={cn(
+                              "rounded-full px-2 py-1 text-[10px] font-black uppercase",
+                              screenSharers[userId]
+                                ? "bg-violet-300 text-violet-950"
+                                : activeSpeakers[userId]
+                                  ? "bg-emerald-300 text-emerald-950"
+                                  : "bg-black/55 text-white/70"
+                            )}>
+                              {screenSharers[userId] ? "Sharing" : activeSpeakers[userId] ? "Speaking" : getConnectionLabel(userId)}
                             </span>
                             {raisedHands[userId] ? (
                               <span className="rounded-full bg-amber-400 px-2 py-1 text-[10px] font-black uppercase text-slate-950">
@@ -2884,31 +2971,44 @@ export const CallProvider = ({ children }) => {
                     );
                   })
                 ) : (
-                  <div className="flex w-full max-w-2xl flex-col items-center justify-center rounded-[28px] border border-white/10 bg-white/[0.04] px-6 py-10 text-center shadow-[0_24px_70px_rgba(15,23,42,0.45)]">
-                    <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-[24px] border border-white/10 bg-white/5">
+                  <div className="relative flex w-full max-w-5xl flex-col items-center justify-center overflow-hidden rounded-[30px] border border-white/90 bg-white/75 px-5 py-8 text-center shadow-[0_28px_90px_rgba(80,104,180,0.16)] backdrop-blur-xl sm:px-10 sm:py-10">
+                    <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-blue-200/35 blur-2xl" />
+                    <div className="pointer-events-none absolute -bottom-28 -left-16 h-64 w-64 rounded-full bg-violet-200/45 blur-2xl" />
+                    <div className="relative mb-5 flex h-32 w-32 items-center justify-center rounded-full border border-blue-100 bg-gradient-to-br from-blue-50 to-violet-50 shadow-[0_12px_35px_rgba(75,115,230,0.18)] ring-8 ring-white/70 sm:h-36 sm:w-36">
                       <UserAvatar
                         user={activeCall.peer || null}
                         name={activeCall.peer?.name || activeCall.channelName || "Meeting"}
-                        className="h-16 w-16 rounded-[18px] border border-white/15"
-                        fallbackClassName="text-2xl"
+                        className="h-24 w-24 rounded-full border-4 border-white shadow-lg sm:h-28 sm:w-28"
+                        fallbackClassName="text-3xl"
                       />
-                    </div>
-                    <h3 className="text-2xl font-extrabold text-white">{waitingTitle}</h3>
-                    <p className="mt-3 rounded-full bg-white/8 px-4 py-2 text-xs font-black uppercase tracking-[0.24em] text-amber-200">
-                      {activeCall.status === "ringing" ? "Ringing" : "Connecting"}
-                    </p>
-                    <p className="mt-4 max-w-lg text-sm font-medium leading-6 text-white/65">
-                      {waitingSubtitle}
-                    </p>
-                    <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm text-white/55">
-                      <span className="rounded-full border border-white/10 bg-white/5 px-4 py-2">
-                        {joinedParticipantCount} participant{joinedParticipantCount === 1 ? "" : "s"} in room
+                      <span className="absolute bottom-1 right-0 flex h-10 w-10 items-center justify-center rounded-full border-4 border-white bg-violet-500 text-white shadow-md">
+                        <Video className="h-4 w-4" />
                       </span>
-                      {isGroupCall ? (
-                        <span className="rounded-full border border-white/10 bg-white/5 px-4 py-2">
-                          Host controls start time
-                        </span>
-                      ) : null}
+                    </div>
+                    <div className="relative max-w-2xl">
+                      <p className="mb-2 text-xs font-extrabold uppercase tracking-[0.22em] text-violet-600">PLUXCODE MEETING</p>
+                      <h3 className="text-2xl font-extrabold tracking-tight text-[#14285f] sm:text-3xl">{waitingTitle}</h3>
+                      <p className="mx-auto mt-3 max-w-xl text-sm font-medium leading-6 text-slate-600 sm:text-base">{waitingSubtitle}</p>
+                    </div>
+                    <div className="relative mt-7 inline-flex max-w-full items-center gap-2 rounded-full border border-blue-100 bg-blue-50/85 px-4 py-2.5 text-sm font-bold text-[#183477] shadow-sm sm:px-6">
+                      <Video className="h-4 w-4 shrink-0 text-blue-600" />
+                      <span className="truncate">{callTitle}</span>
+                      <span className="hidden text-blue-300 sm:inline">•</span>
+                      <span className="hidden shrink-0 text-slate-600 sm:inline">{headerStatusLabel}</span>
+                    </div>
+                    <div className="relative mt-6 grid w-full max-w-3xl grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="flex items-center gap-3 rounded-2xl border border-blue-100/80 bg-white/80 px-4 py-3 text-left shadow-sm">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-blue-600"><UsersRound className="h-5 w-5" /></span>
+                        <span><span className="block text-lg font-extrabold text-[#14285f]">{joinedParticipantCount}</span><span className="text-xs font-medium text-slate-500">Participants in room</span></span>
+                      </div>
+                      <div className="flex items-center gap-3 rounded-2xl border border-violet-100/80 bg-white/80 px-4 py-3 text-left shadow-sm">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-violet-50 text-violet-600"><LoaderCircle className={cn("h-5 w-5", !hasRemoteParticipants && "animate-spin")} /></span>
+                        <span><span className="block text-sm font-bold text-[#14285f]">{headerStatusLabel}</span><span className="text-xs font-medium text-slate-500">Meeting connection</span></span>
+                      </div>
+                      <div className="flex items-center gap-3 rounded-2xl border border-emerald-100/80 bg-white/80 px-4 py-3 text-left shadow-sm">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">{isCameraOff ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}</span>
+                        <span><span className="block text-sm font-bold text-[#14285f]">{isCameraOff ? "Camera off" : "Camera ready"}</span><span className="text-xs font-medium text-slate-500">{isMuted ? "Microphone muted" : "Microphone on"}</span></span>
+                      </div>
                     </div>
                   </div>
                 )}

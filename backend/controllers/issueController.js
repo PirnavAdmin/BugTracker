@@ -1280,14 +1280,14 @@ const getAccessibleProjectIds = async (user) => {
   return Array.from(uniqueProjectIds.values());
 };
 
-const getDeveloperProjectIds = async (user) =>
-  Project.find(await buildProjectAccessQuery(user)).distinct("_id");
-
 const loadAccessibleProject = async (user, projectId) =>
   Project.findOne({
     _id: projectId,
     ...(await buildProjectAccessQuery(user)),
   });
+
+const getBugQueueAccessibleProjectIds = async (user) =>
+  Project.find(await buildProjectAccessQuery(user)).distinct("_id");
 
 const getProjectTeamIds = async (projectId, project = null, user = null) => {
   if (!projectId) {
@@ -1343,7 +1343,7 @@ const getBugPickupProjectEligibility = async ({
     .map(String)
     .filter((teamId) => userTeamIdSet.has(teamId));
   const hasIssueTeamAccess = Boolean(
-    issueTeamId && userTeamIdSet.has(String(issueTeamId))
+    hasProjectAccess && issueTeamId && userTeamIdSet.has(String(issueTeamId))
   );
   const effectiveMatchingTeamIds = hasIssueTeamAccess
     ? Array.from(new Set([...matchingTeamIds, String(issueTeamId)]))
@@ -4452,8 +4452,8 @@ const getBugBucket = asyncHandler(async (req, res) => {
 
   const isDeveloper = req.user.role === ROLE_DEVELOPER;
   const [accessibleProjectIds, userTeamIds] = await Promise.all([
-    isDeveloper ? getDeveloperProjectIds(req.user) : getAccessibleProjectIds(req.user),
-    isDeveloper ? Promise.resolve([]) : getWorkspaceTeamIdsForUser(req.user),
+    getBugQueueAccessibleProjectIds(req.user),
+    getWorkspaceTeamIdsForUser(req.user),
   ]);
   const queueFilters = {};
 
@@ -4463,14 +4463,9 @@ const getBugBucket = asyncHandler(async (req, res) => {
       throw new Error("Invalid project id filter");
     }
 
-    const projectTeamIds = await getProjectTeamIds(req.query.projectId, null, req.user);
-    const hasProjectAccess =
-      accessibleProjectIds.some(
-        (projectId) => String(projectId) === String(req.query.projectId)
-      ) ||
-      projectTeamIds.some((teamId) =>
-        userTeamIds.some((userTeamId) => String(userTeamId) === String(teamId))
-      );
+    const hasProjectAccess = accessibleProjectIds.some(
+      (projectId) => String(projectId) === String(req.query.projectId)
+    );
 
     if (!hasProjectAccess) {
       res.status(403);
@@ -4506,7 +4501,7 @@ const getBugBucket = asyncHandler(async (req, res) => {
 
   const query = buildDeveloperBugQueueQuery({
     accessibleProjectIds,
-    userTeamIds,
+    userTeamIds: [],
     projectMembershipOnly: isDeveloper,
     filters: queueFilters,
   });
@@ -4658,15 +4653,9 @@ const pickIssue = asyncHandler(async (req, res) => {
     throw new Error("Only bugs and Stories can be picked from the work queue");
   }
 
-  const [project, userTeamIds] = await Promise.all([
-    loadAccessibleProject(req.user, existingIssue.projectId),
-    getWorkspaceTeamIdsForUser(req.user),
-  ]);
-  const hasTeamAccess = userTeamIds.some(
-    (teamId) => String(teamId) === String(existingIssue.teamId || "")
-  );
+  const project = await loadAccessibleProject(req.user, existingIssue.projectId);
 
-  if (!project && !hasTeamAccess && !isLeadRole(req.user?.role)) {
+  if (!project && !isLeadRole(req.user?.role)) {
     res.status(403);
     throw new Error("You do not have access to this work item");
   }
@@ -7177,6 +7166,12 @@ const deleteIssue = asyncHandler(async (req, res) => {
   });
 });
 
+const setNotificationNoStoreHeaders = (res) => {
+  if (typeof res?.setHeader === "function") {
+    res.setHeader("Cache-Control", "private, no-store");
+  }
+};
+
 const getNotifications = asyncHandler(async (req, res) => {
   const userId = req.user?._id || req.user?.id;
 
@@ -7186,6 +7181,7 @@ const getNotifications = asyncHandler(async (req, res) => {
   }
 
   try {
+    setNotificationNoStoreHeaders(res);
     const notifications = await Notification.find({ recipientId: userId })
       .select("title text link isRead createdAt")
       .sort({ createdAt: -1 })
@@ -7219,6 +7215,7 @@ const getUnreadNotificationCount = asyncHandler(async (req, res) => {
   }
 
   try {
+    setNotificationNoStoreHeaders(res);
     const count = await Notification.countDocuments({
       recipientId: userId,
       isRead: false,
@@ -7250,6 +7247,7 @@ const markNotificationRead = asyncHandler(async (req, res) => {
   }
 
   try {
+    setNotificationNoStoreHeaders(res);
     const notification = await Notification.findOneAndUpdate(
       { _id: notificationId, recipientId: userId },
       { isRead: true },
@@ -7261,7 +7259,18 @@ const markNotificationRead = asyncHandler(async (req, res) => {
       throw new Error("Notification not found");
     }
 
-    res.status(200).json(notification);
+    const unreadCount = await Notification.countDocuments({
+      recipientId: userId,
+      isRead: false,
+    });
+
+    const serializedNotification =
+      typeof notification.toObject === "function" ? notification.toObject() : { ...notification };
+
+    res.status(200).json({
+      ...serializedNotification,
+      unreadCount,
+    });
   } catch (error) {
     if (res.statusCode === 200) res.status(500);
     console.error("[markNotificationRead] Error:", {
@@ -7283,11 +7292,20 @@ const markAllNotificationsRead = asyncHandler(async (req, res) => {
   }
 
   try {
-    await Notification.updateMany(
-      { recipientId: userId, isRead: false },
+    setNotificationNoStoreHeaders(res);
+    const result = await Notification.updateMany(
+      { recipientId: userId, isRead: { $ne: true } },
       { isRead: true }
     );
-    res.status(200).json({ message: "All notifications marked as read" });
+    const unreadCount = await Notification.countDocuments({
+      recipientId: userId,
+      isRead: false,
+    });
+    res.status(200).json({
+      message: "All notifications marked as read",
+      modifiedCount: Number(result?.modifiedCount || 0),
+      unreadCount,
+    });
   } catch (error) {
     console.error("[markAllNotificationsRead] Error:", {
       message: error.message,

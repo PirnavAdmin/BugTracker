@@ -62,12 +62,12 @@ const BillingPage = lazy(() => import("@/pages/BillingPage"));
 const CompanyCheckoutPage = lazy(() => import("@/pages/CompanyCheckoutPage"));
 
 const PublicRouteFallback = () => (
-  <main className="grid min-h-screen place-items-center bg-[#111113] px-6 py-12 text-white">
+  <main className="grid min-h-screen place-items-center bg-[var(--app-page-background)] px-6 py-12 text-slate-900">
     <div className="grid justify-items-center gap-4">
       <img
-        src="/icons/icon-192x192.png?v=20260727-3"
+        src="/icons/pluxcode-theme-mark.png?v=20261223-1"
         alt=""
-        className="h-24 w-24 rounded-3xl shadow-[0_20px_55px_rgba(0,0,0,0.35),0_0_36px_rgba(193,38,255,0.24)]"
+        className="h-24 w-24 rounded-3xl bg-white p-2 shadow-[0_20px_55px_rgba(37,99,235,0.18)]"
       />
       <p className="text-sm font-bold">Loading PLUXCODE</p>
     </div>

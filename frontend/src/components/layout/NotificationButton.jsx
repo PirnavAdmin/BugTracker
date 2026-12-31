@@ -9,20 +9,32 @@ import {
   markAllNotificationsAsRead,
   markNotificationAsRead,
 } from "@/lib/api";
+import {
+  formatNotificationBadgeCount,
+  getNotificationId,
+  markCachedNotificationAsRead,
+  markCachedNotificationsAsRead,
+  normalizeNotification,
+  resolveUnreadCountAfterMarkAllRead,
+  resolveUnreadCountAfterSingleRead,
+} from "@/lib/notifications";
 import { hasAdminPanelAccess, ROLE_DEVELOPER, ROLE_TEAM_LEAD } from "@/lib/roles";
 import { readStoredSession } from "@/lib/session";
 import { getChatSocket } from "@/lib/socket";
 import { cn, formatDateTime } from "@/lib/utils";
 
-const normalizeNotification = (notification = {}) => ({
-  ...notification,
-  id: notification.id || notification._id?.toString?.() || notification._id || "",
-  timestamp: notification.timestamp || notification.createdAt || new Date().toISOString(),
-});
-
 const BUG_KEY_PATTERN = /\b(?:BTT|BUG)[A-Z0-9-]*\b/i;
 
 const resolveNotificationTarget = (notification, user) => {
+  if (notification?.type === "meeting" && notification?.conversationId) {
+    const conversationId = String(
+      notification.conversationId?._id ||
+        notification.conversationId?.id ||
+        notification.conversationId
+    );
+    return `/chat?conversation=${encodeURIComponent(conversationId)}`;
+  }
+
   const rawLink = String(notification?.link || "").trim();
 
   if (!rawLink) {
@@ -96,15 +108,16 @@ const NotificationButton = ({ user }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
-  const [clearError, setClearError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const userId = user?._id || user?.id || "";
 
   const notificationsQueryKey = useMemo(
-    () => ["issues", "notifications", user?._id],
-    [user?._id]
+    () => ["issues", "notifications", userId],
+    [userId]
   );
   const unreadQueryKey = useMemo(
-    () => ["issues", "notifications", "unread-count", user?._id],
-    [user?._id]
+    () => ["issues", "notifications", "unread-count", userId],
+    [userId]
   );
 
   const { data: notifications = [], isLoading } = useQuery({
@@ -112,17 +125,17 @@ const NotificationButton = ({ user }) => {
     queryFn: fetchNotifications,
     // The badge needs only the count at startup. Defer the list payload until
     // the user opens this optional dropdown.
-    enabled: Boolean(user?._id) && isOpen,
+    enabled: Boolean(userId) && isOpen,
   });
 
   const { data: unreadCount = 0 } = useQuery({
     queryKey: unreadQueryKey,
     queryFn: fetchUnreadNotificationCount,
-    enabled: Boolean(user?._id),
+    enabled: Boolean(userId),
   });
 
   useEffect(() => {
-    if (!user?._id) {
+    if (!userId) {
       return;
     }
 
@@ -143,7 +156,7 @@ const NotificationButton = ({ user }) => {
       queryClient.setQueryData(notificationsQueryKey, (current = []) => {
         const currentNotifications = Array.isArray(current) ? current : [];
         const existingIds = new Set(
-          currentNotifications.map((item) => item.id || item._id?.toString?.() || item._id)
+          currentNotifications.map((item) => getNotificationId(item))
         );
 
         if (notification.id && existingIds.has(notification.id)) {
@@ -153,6 +166,32 @@ const NotificationButton = ({ user }) => {
         return [notification, ...currentNotifications].slice(0, 20);
       });
       queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+
+      if (
+        notification.type === "meeting" &&
+        (document.hidden || !document.hasFocus()) &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        try {
+          const desktopNotification = new Notification(
+            notification.title || "Meeting started",
+            {
+              body: notification.text || "A group meeting has started. Join now.",
+              icon: `${import.meta.env.BASE_URL}icons/icon-192x192.png`,
+              tag: `meeting-${notification.id || notification.conversationId}`,
+            }
+          );
+          desktopNotification.onclick = () => {
+            desktopNotification.close();
+            window.focus();
+            const target = resolveNotificationTarget(notification, user);
+            if (target) navigate(target);
+          };
+        } catch {
+          // Keep the in-app notification available if the browser blocks desktop alerts.
+        }
+      }
     };
 
     socket.on("notification_received", handleNewNotification);
@@ -160,7 +199,7 @@ const NotificationButton = ({ user }) => {
     return () => {
       socket.off("notification_received", handleNewNotification);
     };
-  }, [notificationsQueryKey, queryClient, unreadQueryKey, user?._id]);
+  }, [navigate, notificationsQueryKey, queryClient, unreadQueryKey, user, userId]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -182,9 +221,19 @@ const NotificationButton = ({ user }) => {
     const normalizedNotification = normalizeNotification(notification);
 
     if (!normalizedNotification.isRead && normalizedNotification.id) {
-      await markNotificationAsRead(normalizedNotification.id);
-      queryClient.invalidateQueries({ queryKey: notificationsQueryKey });
-      queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+      try {
+        const response = await markNotificationAsRead(normalizedNotification.id);
+        queryClient.setQueryData(notificationsQueryKey, (current) =>
+          markCachedNotificationAsRead(current, normalizedNotification.id)
+        );
+        queryClient.setQueryData(unreadQueryKey, (current) =>
+          resolveUnreadCountAfterSingleRead(current, response)
+        );
+        void queryClient.invalidateQueries({ queryKey: notificationsQueryKey });
+        void queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+      } catch {
+        // Keep notification navigation responsive even if marking read fails transiently.
+      }
     }
 
     setIsOpen(false);
@@ -205,11 +254,27 @@ const NotificationButton = ({ user }) => {
     }
 
     setIsMarkingAll(true);
+    setActionError("");
 
     try {
-      await markAllNotificationsAsRead();
-      queryClient.invalidateQueries({ queryKey: notificationsQueryKey });
-      queryClient.invalidateQueries({ queryKey: unreadQueryKey });
+      const response = await markAllNotificationsAsRead();
+      queryClient.setQueryData(notificationsQueryKey, (current) =>
+        markCachedNotificationsAsRead(current)
+      );
+      queryClient.setQueryData(
+        unreadQueryKey,
+        resolveUnreadCountAfterMarkAllRead(response)
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: notificationsQueryKey }),
+        queryClient.invalidateQueries({ queryKey: unreadQueryKey }),
+      ]);
+    } catch (error) {
+      setActionError(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to mark notifications as read. Please try again."
+      );
     } finally {
       setIsMarkingAll(false);
     }
@@ -221,7 +286,7 @@ const NotificationButton = ({ user }) => {
     }
 
     setIsClearing(true);
-    setClearError("");
+    setActionError("");
 
     try {
       await clearNotifications();
@@ -230,7 +295,7 @@ const NotificationButton = ({ user }) => {
       queryClient.invalidateQueries({ queryKey: notificationsQueryKey });
       queryClient.invalidateQueries({ queryKey: unreadQueryKey });
     } catch (error) {
-      setClearError(
+      setActionError(
         error?.response?.data?.message ||
           error?.message ||
           "Unable to clear notifications. Please try again."
@@ -254,7 +319,7 @@ const NotificationButton = ({ user }) => {
         <Bell className="h-5 w-5" />
         {unreadCount > 0 ? (
           <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white shadow-sm">
-            {unreadCount > 99 ? "99+" : unreadCount}
+            {formatNotificationBadgeCount(unreadCount)}
           </span>
         ) : null}
       </button>
@@ -332,9 +397,9 @@ const NotificationButton = ({ user }) => {
             )}
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-2.5 dark:border-slate-800">
-            {clearError ? (
+            {actionError ? (
               <p className="min-w-0 flex-1 text-xs text-rose-600" role="alert">
-                {clearError}
+                {actionError}
               </p>
             ) : (
               <span />

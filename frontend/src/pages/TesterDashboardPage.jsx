@@ -287,6 +287,7 @@ const filterBugs = ({ issues, projects, projectId, searchTerm }) => {
     return [
       getIssueDisplayKey(issue),
       issue.title,
+      issue.description,
       getProjectName(issue, projects),
       getIssueStatusLabel(issue.status),
       issue.priority,
@@ -1660,6 +1661,35 @@ const TesterDashboardPage = () => {
           </Button>
         </div>
       </section>
+
+      {searchTerm.trim() && (
+        <WorkspaceCard>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Bug search results</h2>
+              <p className="text-sm text-slate-500">{visibleIssues.length} matching bugs</p>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSearchTerm("")}>Clear</Button>
+          </div>
+          <div className="mt-3 max-h-96 space-y-2 overflow-y-auto" aria-live="polite">
+            {visibleIssues.length ? visibleIssues.map((issue) => (
+              <button
+                key={issue._id}
+                type="button"
+                onClick={() => handleOpenReportedBug(issue._id)}
+                className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-left hover:bg-blue-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:bg-slate-800"
+              >
+                <Bug className="h-4 w-4 shrink-0 text-blue-600" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-slate-900 dark:text-slate-100">{getIssueDisplayKey(issue)} · {issue.title}</span>
+                  <span className="block text-xs text-slate-500">{getProjectName(issue, assignedProjects)} · {getIssueStatusLabel(issue.status)} · {issue.priority || "No priority"}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
+              </button>
+            )) : <p className="py-4 text-sm text-slate-500">No matching bugs found.</p>}
+          </div>
+        </WorkspaceCard>
+      )}
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(340px,1fr)] 2xl:grid-cols-[minmax(0,3.2fr)_minmax(380px,1fr)]">
         <div className="min-w-0 space-y-4">

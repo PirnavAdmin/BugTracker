@@ -1,4 +1,5 @@
 import { Component, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import {
   AlertTriangle,
@@ -442,6 +443,7 @@ const AiCodeReviewPanelContent = ({
 }) => {
   const safeActivity = normalizeActivity(activity);
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const userRole = user?.role || "";
   const [review, setReview] = useState(normalizeAiReview(safeActivity.aiReview));
   const [open, setOpen] = useState(false);
@@ -478,6 +480,7 @@ const AiCodeReviewPanelContent = ({
         forceRefresh,
       });
       setReview(response.review || defaultAiReview);
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
       setOpen(true);
     } catch (requestError) {
       const nextReview = requestError?.response?.data?.review || {

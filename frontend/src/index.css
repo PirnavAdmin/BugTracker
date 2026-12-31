@@ -50,11 +50,37 @@
   }
 
   * {
+    scrollbar-width: thin;
+    -ms-overflow-style: auto;
+  }
+
+  *::-webkit-scrollbar {
+    display: block;
+    width: 8px;
+    height: 8px;
+  }
+
+  .auth-theme-lock,
+  .auth-theme-lock * {
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
 
-  *::-webkit-scrollbar {
+  .auth-theme-lock::-webkit-scrollbar,
+  .auth-theme-lock *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  html:has(.auth-theme-lock),
+  body:has(.auth-theme-lock) {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  html:has(.auth-theme-lock)::-webkit-scrollbar,
+  body:has(.auth-theme-lock)::-webkit-scrollbar {
     display: none;
     width: 0;
     height: 0;
@@ -2327,5 +2353,35 @@ html.dark:not([data-theme="light"]) body {
   .cc-la,
   .cc-lb {
     animation: none;
+  }
+}
+
+/* Lightweight feedback for the shared application shell. */
+.app-theme-root aside nav a,
+.app-theme-root aside button {
+  transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.app-theme-root button:not(:disabled) {
+  transition: background-color 180ms ease, border-color 180ms ease,
+    color 180ms ease, box-shadow 180ms ease, scale 120ms ease;
+}
+
+.app-theme-root button:not(:disabled):active {
+  scale: 0.97;
+}
+
+.app-theme-root [role="progressbar"] > * {
+  transition: width 350ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-theme-root *,
+  .app-theme-root *::before,
+  .app-theme-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -401,17 +401,13 @@ const getBudgetTone = (project = {}) =>
   project.budget || project.projectBudget || project.estimatedBudget ? "violet" : "slate";
 
 const getProjectListProgress = (project = {}) => {
-  const progress = Number(project?.metrics?.progress ?? project?.progress);
+  const progress = Number(project?.progress ?? project?.metrics?.progress);
 
   if (Number.isFinite(progress)) {
     return Math.max(0, Math.min(100, Math.round(progress)));
   }
 
-  const status = getProjectStatus(project);
-
-  if (status === "Completed") return 100;
-  if (status === "On Hold") return 35;
-  return project?.issueCount ? 68 : 0;
+  return 0;
 };
 
 const isProjectFavorite = (project = {}) =>
@@ -568,6 +564,8 @@ const ProjectsPage = () => {
     const params = new URLSearchParams(location.search);
     if (nextTab === "teams") {
       params.set("tab", "teams");
+      params.delete("projectId");
+      params.delete("view");
     } else {
       params.delete("tab");
     }
@@ -615,14 +613,16 @@ const ProjectsPage = () => {
     if (requestedProjectId) {
       setActiveTab("projects");
       setSelectedProjectId(requestedProjectId);
+    } else if (!routeProjectId) {
+      setSelectedProjectId("");
     }
 
-    if (requestedView === "git-activity") {
+    if (["details", "roadmap", "tasks", "bugs", "git-activity", "git", "settings"].includes(requestedView)) {
       setActiveTab("projects");
       setProjectMode("overview");
-      setProjectPanelView("git-activity");
+      setProjectPanelView(requestedView);
     }
-  }, [location.search, location.state?.projectPanelView, location.state?.selectedProjectId]);
+  }, [location.search, location.state?.projectPanelView, location.state?.selectedProjectId, routeProjectId]);
 
   useEffect(() => {
     if (!routeProjectId) return;
@@ -1006,6 +1006,17 @@ const ProjectsPage = () => {
     }
   };
 
+  const handledProjectMenuKey = useRef(null);
+  useEffect(() => {
+    const action = location.state?.projectMenuAction;
+    if (location.pathname !== "/projects" || handledProjectMenuKey.current === location.key) return;
+    if (isProjectsLoading && (action === "ai-assist" || action === "epics")) return;
+    handledProjectMenuKey.current = location.key;
+    if (action === "create") setIsCreateDialogOpen(true);
+    if (action === "ai-assist") handleOpenAIAssist();
+    if (action === "epics" && !selectedProject) setIsEpicProjectPickerOpen(true);
+  }, [location.key, isProjectsLoading]);
+
   const projectStats = useMemo(() => {
     const active = projects.filter((project) => getProjectStatus(project) === "Active").length;
     const completed = projects.filter(
@@ -1062,10 +1073,6 @@ const ProjectsPage = () => {
     () => filteredProjects.find((project) => project._id === selectedProjectId) || null,
     [filteredProjects, selectedProjectId]
   );
-
-  useEffect(() => {
-    setIsProjectListCollapsed(Boolean(selectedProject));
-  }, [selectedProject?._id]);
 
   useEffect(() => {
     if (!isProjectListCollapsed) {
@@ -1556,20 +1563,19 @@ const ProjectsPage = () => {
   );
 
   useEffect(() => {
-    setProjectDetailView("overview");
     const params = new URLSearchParams(location.search);
     const requestedProjectId =
       params.get("projectId") || location.state?.selectedProjectId || "";
     const requestedView =
       params.get("view") || location.state?.projectPanelView || "";
-    const shouldRestoreGitActivity =
-      requestedProjectId === selectedProject?._id && requestedView === "git-activity";
+    setProjectDetailView(["tasks", "bugs"].includes(requestedView) ? requestedView : "overview");
+    const restoredView = requestedProjectId === selectedProject?._id &&
+      ["details", "roadmap", "tasks", "bugs", "git-activity", "git", "settings"].includes(requestedView)
+      ? requestedView : "details";
     setProjectPanelView(
       routeProjectId
         ? "ai-assist"
-        : shouldRestoreGitActivity
-          ? "git-activity"
-          : "details"
+        : restoredView
     );
     setSettingsTeamId("");
     setSettingsError("");
@@ -1911,110 +1917,8 @@ const ProjectsPage = () => {
     <div className="h-full min-h-0 w-full overflow-y-auto rounded-[20px] bg-slate-50/60 dark:bg-transparent lg:overflow-hidden">
       <ToastNotice toast={toast} onDismiss={() => setToast(null)} />
 
-      <div className="grid min-h-full w-full gap-4 lg:h-full lg:min-h-0 lg:grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="min-h-0 min-w-0 rounded-[20px] border border-slate-200/80 bg-white/95 p-3 shadow-[0_8px_24px_-18px_rgba(15,23,42,0.22)] dark:border-slate-800 dark:bg-slate-900/95 lg:overflow-y-auto">
-          <div className="flex min-h-0 flex-col gap-4">
-            <Button
-              className="h-11 w-full justify-center rounded-xl"
-              type="button"
-              onClick={() => {
-                setIsCreateTeamDialogOpen(false);
-                setIsCreateDialogOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-              Create Project
-            </Button>
-            <nav className="grid grid-cols-2 gap-1 sm:grid-cols-4 lg:block lg:space-y-1" aria-label="Project page sidebar">
-              {[
-                {
-                  label: "All Projects",
-                  Icon: FolderKanban,
-                  iconTone: "text-blue-600",
-                  active: activeSidebarItem === "all-projects",
-                  action: () => {
-                    updateActiveTab("projects", "all-projects", "all", "overview");
-                    setProjectSearch("");
-                  },
-                },
-                {
-                  label: "Active",
-                  Icon: CheckCircle2,
-                  iconTone: "text-emerald-600",
-                  active: activeSidebarItem === "active",
-                  action: () => {
-                    updateActiveTab("projects", "active", "Active", "overview");
-                  },
-                },
-                {
-                  label: "On Hold",
-                  Icon: Archive,
-                  iconTone: "text-amber-600",
-                  active: activeSidebarItem === "on-hold",
-                  action: () => {
-                    updateActiveTab("projects", "on-hold", "On Hold", "overview");
-                  },
-                },
-                {
-                  label: "Completed",
-                  Icon: ShieldCheck,
-                  iconTone: "text-green-600",
-                  active: activeSidebarItem === "completed",
-                  action: () => {
-                    updateActiveTab("projects", "completed", "Completed", "overview");
-                  },
-                },
-                {
-                  label: "Epics",
-                  Icon: Layers3,
-                  iconTone: "text-indigo-600",
-                  active: activeSidebarItem === "epics",
-                  action: handleOpenEpics,
-                },
-                {
-                  label: "AI Assist",
-                  Icon: Sparkles,
-                  iconTone: "text-violet-600",
-                  active: activeSidebarItem === "ai-assist",
-                  action: handleOpenAIAssist,
-                },
-                {
-                  label: "Teams",
-                  Icon: Users2,
-                  iconTone: "text-emerald-700",
-                  active: activeSidebarItem === "teams",
-                  highlight: "green",
-                  action: () => updateActiveTab("teams", "teams"),
-                },
-              ].map(({ label, Icon, active, action, highlight, iconTone }) => (
-                <Fragment key={label}>
-                {label === "Epics" ? <div role="separator" className="col-span-full my-2 border-t border-slate-200 dark:border-slate-700 lg:my-3" /> : null}
-                <button
-                  className={`group flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${
-                    active
-                      ? highlight === "green"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-300"
-                        : highlight
-                        ? "border-violet-300 bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-200"
-                        : "border-[#B6D4FE] bg-[#E9F2FF] text-[#0C66E4] dark:border-blue-500/50 dark:bg-blue-950/40 dark:text-blue-300"
-                      : highlight === "green"
-                        ? "border-emerald-100 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
-                        : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                  }`}
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  onClick={action}
-                >
-                  <Icon className={`h-4 w-4 shrink-0 transition duration-200 group-hover:scale-110 group-hover:-rotate-3 ${active || highlight === "green" ? iconTone : "text-slate-600 dark:text-slate-400"}`} />
-                  {label}
-                </button>
-                </Fragment>
-              ))}
-            </nav>
-          </div>
-        </aside>
-
-        <main className="min-h-0 min-w-0 lg:overflow-hidden">
+      <div className="min-h-full w-full lg:h-full lg:min-h-0">
+        <main className="min-h-0 min-w-0 lg:h-full lg:overflow-y-auto">
 
       {(isCreateDialogOpen || isCreateTeamDialogOpen) ? (
         <section className="h-full min-h-0 overflow-y-auto rounded-[20px] border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
@@ -2093,6 +1997,20 @@ const ProjectsPage = () => {
                       {filteredProjects.length} of {projects.length} projects
                     </p>
                   </div>
+                  {selectedProject ? (
+                    <Button
+                      className="h-8 w-8 shrink-0 rounded-lg p-0"
+                      type="button"
+                      variant="outline"
+                      aria-expanded={!isProjectListCollapsed}
+                      aria-label="Collapse projects list"
+                      aria-controls="project-list-panel"
+                      title="Collapse projects list"
+                      onClick={() => setIsProjectListCollapsed(true)}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                  ) : null}
                 </div>
 
                 <div className="relative">
@@ -2140,6 +2058,7 @@ const ProjectsPage = () => {
                           return;
                         }
                         setSelectedProjectId(project._id);
+                        navigate(`/projects?projectId=${encodeURIComponent(project._id)}`);
                       }}
                     >
                       <span
@@ -2216,22 +2135,20 @@ const ProjectsPage = () => {
                             <p className="text-xs font-medium text-slate-500">
                               Projects / {selectedProject.name}
                             </p>
-                            <Button
-                              className="h-8 w-8 shrink-0 rounded-lg p-0"
-                              type="button"
-                              variant="outline"
-                              aria-expanded={!isProjectListCollapsed}
-                              aria-label={isProjectListCollapsed ? "Expand projects list" : "Collapse projects list"}
-                              aria-controls="project-list-panel"
-                              title={isProjectListCollapsed ? "Expand projects list" : "Collapse projects list"}
-                              onClick={() => setIsProjectListCollapsed((collapsed) => !collapsed)}
-                            >
-                              {isProjectListCollapsed ? (
+                            {isProjectListCollapsed ? (
+                              <Button
+                                className="h-8 w-8 shrink-0 rounded-lg p-0"
+                                type="button"
+                                variant="outline"
+                                aria-expanded={false}
+                                aria-label="Expand projects list"
+                                aria-controls="project-list-panel"
+                                title="Expand projects list"
+                                onClick={() => setIsProjectListCollapsed(false)}
+                              >
                                 <ChevronRight className="h-4 w-4" />
-                              ) : (
-                                <ChevronLeft className="h-4 w-4" />
-                              )}
-                            </Button>
+                              </Button>
+                            ) : null}
                           </div>
                           <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <h2 className="truncate text-2xl font-semibold tracking-tight text-slate-950">
@@ -2436,12 +2353,26 @@ const ProjectsPage = () => {
 
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     {[
-                      { label: "Issues", value: selectedProjectIssues.length || selectedProject.issueCount || 0, helper: `${selectedProjectTasks.length} tasks / ${selectedProjectBugs.length} bugs`, Icon: Layers3, tone: "bg-blue-50 text-blue-600" },
-                      { label: "Members", value: selectedProjectMembers.length || getProjectMemberCount(selectedProject), helper: "Assigned people", Icon: Users2, tone: "bg-rose-50 text-rose-600" },
-                      { label: "Teams", value: selectedProjectTeams.length, helper: "Attached teams", Icon: Users2, tone: "bg-emerald-50 text-emerald-600" },
-                      { label: "Budget", value: formatBudget(selectedProject) === "-" ? "Not configured" : formatBudget(selectedProject), helper: "Planned spend", Icon: WalletCards, tone: "bg-violet-50 text-violet-600" },
-                    ].map(({ label, value, helper, Icon, tone }) => (
-                      <div key={label} className="flex min-w-0 items-center gap-3 rounded-[18px] border border-slate-200 bg-white p-4 shadow-sm">
+                      { label: "Issues", value: selectedProjectIssues.length || selectedProject.issueCount || 0, helper: `${selectedProjectTasks.length} tasks / ${selectedProjectBugs.length} bugs`, Icon: Layers3, tone: "bg-blue-50 text-blue-600", detail: "issues" },
+                      { label: "Members", value: selectedProjectMembers.length || getProjectMemberCount(selectedProject), helper: "Assigned people", Icon: Users2, tone: "bg-rose-50 text-rose-600", detail: "members" },
+                      { label: "Teams", value: selectedProjectTeams.length, helper: "Attached teams", Icon: Users2, tone: "bg-emerald-50 text-emerald-600", detail: "teams" },
+                      { label: "Budget", value: formatBudget(selectedProject) === "-" ? "Not configured" : formatBudget(selectedProject), helper: "Planned spend", Icon: WalletCards, tone: "bg-violet-50 text-violet-600", detail: "settings" },
+                    ].map(({ label, value, helper, Icon, tone, detail }) => (
+                      <button
+                        key={label}
+                        className="flex min-w-0 items-center gap-3 rounded-[18px] border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        type="button"
+                        aria-label={`Open project ${label.toLowerCase()}`}
+                        onClick={() => {
+                          setProjectPanelView("details");
+                          setProjectDetailView(detail === "settings" ? "overview" : detail);
+                          if (routeProjectId || ["tasks", "bugs"].includes(detail)) {
+                            const params = new URLSearchParams({ projectId: selectedProject._id });
+                            if (["tasks", "bugs"].includes(detail)) params.set("view", detail);
+                            navigate(`/projects?${params}`);
+                          }
+                        }}
+                      >
                         <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${tone}`}>
                           <Icon className="h-6 w-6" />
                         </span>
@@ -2450,7 +2381,7 @@ const ProjectsPage = () => {
                           <p className="truncate text-base font-bold text-slate-950">{value}</p>
                           <p className="truncate text-xs text-slate-500">{helper}</p>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 </>
@@ -2494,9 +2425,9 @@ const ProjectsPage = () => {
                             return;
                           }
 
-                          if (routeProjectId) {
-                            navigate(`/projects?projectId=${selectedProject._id}`);
-                          }
+                          const params = new URLSearchParams({ projectId: selectedProject._id });
+                          if (id !== "details") params.set("view", id);
+                          navigate(`/projects?${params}`);
 
                           setProjectPanelView(id);
                           if (detail) {
@@ -2617,6 +2548,8 @@ const ProjectsPage = () => {
                             ? "Project Members"
                             : projectDetailView === "teams"
                               ? "Attached Teams"
+                              : projectDetailView === "issues"
+                                ? "Project Issues"
                               : "Project Details"}
                     </h3>
                     <p className="mt-1 text-sm text-slate-500">
@@ -2628,6 +2561,8 @@ const ProjectsPage = () => {
                             ? "All people available through project ownership and attached teams."
                             : projectDetailView === "teams"
                               ? "Workspace teams attached to this project."
+                              : projectDetailView === "issues"
+                                ? "All tasks and bugs assigned to this project."
                               : "Selected project summary, ownership, teams, and epics."}
                     </p>
                   </div>
@@ -2728,12 +2663,76 @@ const ProjectsPage = () => {
                                 </p>
                               </div>
                             </div>
+                            {team.members?.length ? (
+                              <div className="mt-4 border-t border-slate-100 pt-3">
+                                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                                  Team members
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {team.members.map((entry) => {
+                                    const member = entry?.user || entry?.userId || entry;
+                                    const memberId = resolveUserId(member);
+                                    return (
+                                      <span
+                                        key={memberId || member?.email || member?.name}
+                                        className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600"
+                                      >
+                                        {member?.name || member?.email || "Team member"}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ) : null}
                           </div>
                         ))
                       ) : (
                         <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-5 text-sm text-slate-500 md:col-span-2 xl:col-span-3">
                           No teams are attached to this project yet.
                         </div>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {projectDetailView === "issues" ? (
+                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                      {isSelectedProjectIssuesLoading ? (
+                        <div className="p-5 text-sm text-slate-500">Loading project issues...</div>
+                      ) : selectedProjectIssues.length ? (
+                        <div className="divide-y divide-slate-100">
+                          {selectedProjectIssues.map((issue) => {
+                            const issueType = normalizeIssueType(issue?.type, ISSUE_TYPES.TASK);
+                            const isBug = issueType === ISSUE_TYPES.BUG;
+                            const status = isBug
+                              ? getBugColumnKey(issue, DEVELOPER_BUG_COLUMNS)
+                              : getTaskBoardStatus(issue);
+                            return (
+                              <button
+                                key={issue._id}
+                                className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+                                type="button"
+                                onClick={() => navigate(`/${isBug ? "bugs" : "tasks"}?projectId=${encodeURIComponent(selectedProject._id)}`)}
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-semibold text-slate-950">
+                                    {issue.title || issue.summary || "Untitled work item"}
+                                  </span>
+                                  <span className="mt-1 block text-xs text-slate-500">
+                                    {isBug ? "Bug" : issueType === ISSUE_TYPES.SUB_TASK ? "Subtask" : "Task"}
+                                    {issue.assignee?.name || issue.assignedTo?.name
+                                      ? ` · ${issue.assignee?.name || issue.assignedTo?.name}`
+                                      : ""}
+                                  </span>
+                                </span>
+                                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
+                                  {issue.status || status || "Open"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="p-5 text-sm text-slate-500">No issues are linked to this project yet.</div>
                       )}
                     </div>
                   ) : null}

@@ -62,36 +62,53 @@ const sendAIBlockedResponse = (res, access = {}) =>
     message: access.message || "AI is not available for this request.",
   });
 
-const normalizeAiReviewForResponse = (review = {}) => ({
-  status: review.status || "NOT_REVIEWED",
-  score: review.score ?? null,
-  rating: review.rating || "",
-  summary: review.summary || "",
-  findings: Array.isArray(review.findings) ? review.findings : [],
-  security: Array.isArray(review.security) ? review.security : [],
-  performance: Array.isArray(review.performance) ? review.performance : [],
-  codeQuality: Array.isArray(review.codeQuality) ? review.codeQuality : [],
-  regressionRisk: review.regressionRisk || { level: "low", areas: [], reason: "" },
-  testing: review.testing || {
-    risk: "low",
-    recommendedTests: [],
-    edgeCases: [],
-    affectedModules: [],
-  },
-  release: review.release || {
-    readiness: "needs_attention",
-    risks: [],
-    recommendations: [],
-  },
-  testingRecommendations: Array.isArray(review.testingRecommendations)
-    ? review.testingRecommendations
-    : [],
-  positiveObservations: Array.isArray(review.positiveObservations)
-    ? review.positiveObservations
-    : [],
-  reviewedAt: review.reviewedAt || null,
-  error: review.error || "",
-});
+const normalizeAiReviewForResponse = (review = {}) => {
+  const normalizedStatus = String(review.status || "NOT_REVIEWED").toUpperCase();
+  const numericScore = Number(review.score);
+  const hasCompletedScore =
+    normalizedStatus === "COMPLETED" &&
+    review.score !== null &&
+    review.score !== undefined &&
+    review.score !== "" &&
+    Number.isFinite(numericScore) &&
+    numericScore >= 0 &&
+    numericScore <= 100;
+
+  return {
+    status: hasCompletedScore
+      ? "COMPLETED"
+      : ["REVIEWING", "FAILED"].includes(normalizedStatus)
+        ? normalizedStatus
+        : "NOT_REVIEWED",
+    score: hasCompletedScore ? Math.round(numericScore) : null,
+    rating: review.rating || "",
+    summary: review.summary || "",
+    findings: Array.isArray(review.findings) ? review.findings : [],
+    security: Array.isArray(review.security) ? review.security : [],
+    performance: Array.isArray(review.performance) ? review.performance : [],
+    codeQuality: Array.isArray(review.codeQuality) ? review.codeQuality : [],
+    regressionRisk: review.regressionRisk || { level: "low", areas: [], reason: "" },
+    testing: review.testing || {
+      risk: "low",
+      recommendedTests: [],
+      edgeCases: [],
+      affectedModules: [],
+    },
+    release: review.release || {
+      readiness: "needs_attention",
+      risks: [],
+      recommendations: [],
+    },
+    testingRecommendations: Array.isArray(review.testingRecommendations)
+      ? review.testingRecommendations
+      : [],
+    positiveObservations: Array.isArray(review.positiveObservations)
+      ? review.positiveObservations
+      : [],
+    reviewedAt: review.reviewedAt || null,
+    error: review.error || "",
+  };
+};
 
 const getActivityCommitSha = (activity = {}) => String(activity.commitSha || "").trim();
 

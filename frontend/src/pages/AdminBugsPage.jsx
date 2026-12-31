@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -853,6 +853,8 @@ const AdminBugsPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const searchParamString = searchParams.toString();
+  const lastWrittenSearchRef = useRef(null);
+  const wasProjectsReadyRef = useRef(false);
   const [toast, setToast] = useState(null);
   const initialStatusQuery = normalizeStatusQueryValue(searchParams.get("status"));
   const initialDashboardFilter = getDashboardFilterQueryValue(
@@ -893,6 +895,7 @@ const AdminBugsPage = () => {
   const [page, setPage] = useState(normalizePageNumber(searchParams.get("page")));
   const [triagePage, setTriagePage] = useState(1);
   const [pageSize, setPageSize] = useState(normalizePageSize(searchParams.get("pageSize")));
+  const [triagePageSize, setTriagePageSize] = useState(DEFAULT_PAGE_SIZE);
   const [sortBy, setSortBy] = useState(searchParams.get("sortBy") || "updated:desc");
   const [filters, setFilters] = useState({
     projectId: searchParams.get("projectId") || ALL_PROJECTS_VALUE,
@@ -1081,12 +1084,13 @@ const AdminBugsPage = () => {
       filters.dateTo,
       debouncedSearch,
       triagePage,
+      triagePageSize,
     ],
     queryFn: () =>
       fetchBugs({
         paginate: true,
         page: triagePage,
-        limit: 6,
+        limit: triagePageSize,
         projectId: filters.projectId === ALL_PROJECTS_VALUE ? "" : filters.projectId,
         teamId: filters.teamId,
         testerId: filters.testerId,
@@ -1173,12 +1177,26 @@ const AdminBugsPage = () => {
       return;
     }
 
+    const projectsJustLoaded = !wasProjectsReadyRef.current;
+    wasProjectsReadyRef.current = true;
+
+    if (
+      !projectsJustLoaded &&
+      lastWrittenSearchRef.current !== null &&
+      searchParamString === lastWrittenSearchRef.current
+    ) {
+      lastWrittenSearchRef.current = null;
+      return;
+    }
+
+    lastWrittenSearchRef.current = null;
+
     const currentParams = new URLSearchParams(searchParamString);
     const requestedProjectId = currentParams.get("projectId");
     const requestedProjectName = currentParams.get("project");
     const nextProjectId = resolveProjectFilterId(
       projects,
-      requestedProjectId || requestedProjectName || filters.projectId
+      requestedProjectId || requestedProjectName || ALL_PROJECTS_VALUE
     );
     const statusQuery = normalizeStatusQueryValue(currentParams.get("status"));
     const lifecycleQuery = normalizeLifecycleQueryValue(currentParams.get("lifecycle"));
@@ -1250,7 +1268,7 @@ const AdminBugsPage = () => {
     if (hasRequestedCardView || hasLegacyBugFilter) {
       setActiveCardView(nextCardView?.id || "");
     }
-  }, [filters.projectId, projects, searchParamString]);
+  }, [projects, searchParamString]);
 
   useEffect(() => {
     const nextParams = new URLSearchParams(searchParams);
@@ -1285,7 +1303,10 @@ const AdminBugsPage = () => {
       nextParams.delete("view");
     }
 
-    if (nextParams.toString() !== searchParams.toString()) {
+    const nextSearchString = nextParams.toString();
+
+    if (nextSearchString !== searchParams.toString()) {
+      lastWrittenSearchRef.current = nextSearchString;
       setSearchParams(nextParams, { replace: true });
     }
   }, [activeCardView, filters, page, pageSize, searchParams, setSearchParams, sortBy]);
@@ -1427,7 +1448,6 @@ const AdminBugsPage = () => {
     () => (Array.isArray(triageBugsData) ? triageBugsData : triageBugsData?.bugs || []),
     [triageBugsData]
   );
-  const triagePageSize = 6;
   const triagePagination = useMemo(() => {
     const triageTotalFromSummary = Number.isFinite(Number(summary?.triage))
       ? Number(summary.triage)
@@ -1445,7 +1465,7 @@ const AdminBugsPage = () => {
       to: total ? Math.min(safePage * triagePageSize, total) : 0,
       items: triageBugs,
     };
-  }, [summary?.triage, triageBugs, triageBugsData?.pagination?.total, triagePage]);
+  }, [summary?.triage, triageBugs, triageBugsData?.pagination?.total, triagePage, triagePageSize]);
 
   useEffect(() => {
     if (triagePage > triagePagination.totalPages) {
@@ -1623,11 +1643,6 @@ const AdminBugsPage = () => {
     if (key !== "search") {
       setActiveCardView("");
     }
-    if (searchParams.has("page")) {
-      const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete("page");
-      setSearchParams(nextParams, { replace: true });
-    }
     setFilters((current) => ({
       ...current,
       [key]: value,
@@ -1690,6 +1705,7 @@ const AdminBugsPage = () => {
       "page",
     ].forEach((key) => nextParams.delete(key));
     nextParams.set("view", getBugCardView().id);
+    lastWrittenSearchRef.current = nextParams.toString();
     setSearchParams(nextParams, { replace: true });
   };
 
@@ -1774,6 +1790,7 @@ const AdminBugsPage = () => {
       nextParams.delete("filter");
       nextParams.delete("lifecycle");
       nextParams.delete("bucket");
+      lastWrittenSearchRef.current = nextParams.toString();
       return nextParams;
     }, { replace: true });
   };
@@ -2578,7 +2595,6 @@ const AdminBugsPage = () => {
                   <option key={size} value={size}>{size}</option>
                 ))}
               </select>
-              <span>{pagination.from}-{pagination.to} of {pagination.total}</span>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"
@@ -2588,7 +2604,6 @@ const AdminBugsPage = () => {
               >
                 Previous
               </Button>
-              <span>Page {pagination.page} of {pagination.totalPages}</span>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"
@@ -2869,7 +2884,20 @@ const AdminBugsPage = () => {
               })}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/90 dark:text-slate-300">
-              <span>{triagePagination.from}-{triagePagination.to} of {triagePagination.total}</span>
+              <span>Rows per page</span>
+              <select
+                aria-label="Triage bugs per page"
+                className="field-select w-24"
+                value={triagePageSize}
+                onChange={(event) => {
+                  setTriagePageSize(normalizePageSize(event.target.value));
+                  setTriagePage(1);
+                }}
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
+              </select>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"
@@ -2879,7 +2907,6 @@ const AdminBugsPage = () => {
               >
                 Previous
               </Button>
-              <span>Page {triagePagination.page} of {triagePagination.totalPages}</span>
               <Button
                 className="h-8 rounded-lg px-3 text-xs"
                 type="button"

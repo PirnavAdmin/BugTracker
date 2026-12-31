@@ -4,7 +4,7 @@ const Notification = require("../models/Notification");
 const socket = require("../socket");
 const { notifyGroupMeetingStarted } = require("../services/notificationService");
 
-test("group meeting start notifications show the group and starter without a meeting link", async () => {
+test("group meeting start notifications reach every participant and show the starter", async () => {
   const originalCreate = Notification.create;
   const originalEmitToUser = socket.emitToUser;
   const created = [];
@@ -29,17 +29,19 @@ test("group meeting start notifications show the group and starter without a mee
       meetingId: "meeting-1",
     });
 
-    assert.equal(notifications.length, 2);
+    assert.equal(notifications.length, 3);
     assert.deepEqual(created.map(({ recipientId }) => recipientId).sort(), [
+      "host",
       "member-1",
       "member-2",
     ]);
-    assert.equal(created[0].title, "Bug Tracking System");
-    assert.equal(created[0].text, "Adarsh started a meeting.");
+    assert.equal(created[0].title, "Adarsh");
+    assert.equal(created[0].text, "Meeting started");
     assert.equal(created[0].type, "meeting");
     assert.equal(created[0].relatedId, "meeting-1");
     assert.equal(created[0].link, "");
     assert.deepEqual(emitted.map(({ event }) => event), [
+      "notification_received",
       "notification_received",
       "notification_received",
     ]);
