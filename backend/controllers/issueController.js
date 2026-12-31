@@ -1280,6 +1280,9 @@ const getAccessibleProjectIds = async (user) => {
   return Array.from(uniqueProjectIds.values());
 };
 
+const getDeveloperProjectIds = async (user) =>
+  Project.find(await buildProjectAccessQuery(user)).distinct("_id");
+
 const loadAccessibleProject = async (user, projectId) =>
   Project.findOne({
     _id: projectId,
@@ -2921,9 +2924,14 @@ const buildIssueQueryFromRequest = async (
   { forceOwnAssignee = false } = {}
 ) => {
   const isGlobalAdminBugQuery = buildAdminBugGlobalScope(req);
+  const isDeveloperBugQuery =
+    req.user?.role === ROLE_DEVELOPER &&
+    getCanonicalIssueType(req.query?.type, "") === ISSUE_TYPES.BUG;
   const accessibleProjectIds = isGlobalAdminBugQuery
     ? []
-    : await getAccessibleProjectIds(req.user);
+    : isDeveloperBugQuery
+      ? await getDeveloperProjectIds(req.user)
+      : await getAccessibleProjectIds(req.user);
   const query = {
     ...ACTIVE_ISSUE_QUERY,
     ...(isGlobalAdminBugQuery
@@ -4442,9 +4450,10 @@ const getBugBucket = asyncHandler(async (req, res) => {
     throw new Error("Only developers and leads can view the work queue");
   }
 
+  const isDeveloper = req.user.role === ROLE_DEVELOPER;
   const [accessibleProjectIds, userTeamIds] = await Promise.all([
-    getAccessibleProjectIds(req.user),
-    getWorkspaceTeamIdsForUser(req.user),
+    isDeveloper ? getDeveloperProjectIds(req.user) : getAccessibleProjectIds(req.user),
+    isDeveloper ? Promise.resolve([]) : getWorkspaceTeamIdsForUser(req.user),
   ]);
   const queueFilters = {};
 
@@ -4498,6 +4507,7 @@ const getBugBucket = asyncHandler(async (req, res) => {
   const query = buildDeveloperBugQueueQuery({
     accessibleProjectIds,
     userTeamIds,
+    projectMembershipOnly: isDeveloper,
     filters: queueFilters,
   });
   Object.assign(query, ACTIVE_ISSUE_QUERY);

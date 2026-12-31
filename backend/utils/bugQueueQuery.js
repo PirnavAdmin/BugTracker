@@ -19,6 +19,7 @@ const buildUnassignedBugCondition = () => ({
 const buildBugVisibilityFilter = ({
   accessibleProjectIds = [],
   userTeamIds = [],
+  projectMembershipOnly = false,
 } = {}) => {
   const orConditions = [];
 
@@ -30,7 +31,7 @@ const buildBugVisibilityFilter = ({
     });
   }
 
-  if (userTeamIds.length) {
+  if (!projectMembershipOnly && userTeamIds.length) {
     orConditions.push({
       teamId: {
         $in: userTeamIds,
@@ -69,11 +70,13 @@ const combineQueryConditions = (visibilityFilter, conditions = {}) => {
 const buildDeveloperBugQueueQuery = ({
   accessibleProjectIds = [],
   userTeamIds = [],
+  projectMembershipOnly = false,
   filters = {},
 } = {}) => {
   const visibilityFilter = buildBugVisibilityFilter({
     accessibleProjectIds,
     userTeamIds,
+    projectMembershipOnly,
   });
 
   const queueConditions = {

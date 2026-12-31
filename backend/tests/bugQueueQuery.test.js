@@ -53,6 +53,22 @@ test("buildBugVisibilityFilter combines project and team access", () => {
   assert.deepEqual(filter.$or[1].teamId.$in, [teamId]);
 });
 
+test("developer bug queues stay within project membership even when they share other teams", () => {
+  const projectIds = ["project-1", "project-2"];
+  const query = buildDeveloperBugQueueQuery({
+    accessibleProjectIds: projectIds,
+    userTeamIds: ["team-outside-projects"],
+    projectMembershipOnly: true,
+  });
+
+  assert.deepEqual(query.projectId.$in, projectIds);
+  assert.equal(Object.prototype.hasOwnProperty.call(query, "teamId"), false);
+  assert.equal(
+    JSON.stringify(query).includes("team-outside-projects"),
+    false
+  );
+});
+
 test("buildDeveloperBugQueueQuery returns empty access when no projects or teams", () => {
   const query = buildDeveloperBugQueueQuery({
     accessibleProjectIds: [],
