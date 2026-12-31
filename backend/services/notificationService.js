@@ -190,6 +190,7 @@ const createNotification = async ({
   link = "",
 }) => {
   if (!recipientId || !text) return null;
+  if (actorId && String(recipientId) === String(actorId)) return null;
 
   try {
     const notification = await Notification.create({
@@ -221,20 +222,25 @@ const getConversationName = (conversation = {}) =>
   conversation.teamId?.name ||
   "Group chat";
 
-const notifyGroupChatUpdate = async ({
-  conversation,
-  actor,
-  activityAction,
-  text,
-}) => {
-  const actorId = String(actor?._id || "");
-  const recipientIds = Array.from(
+const getOtherGroupParticipantIds = (conversation = {}, actor = null) => {
+  const actorId = String(actor?._id || actor?.id || "");
+
+  return Array.from(
     new Set(
       (conversation.participants || []).map((participant) =>
         String(participant?._id || participant || "")
       )
     )
   ).filter((recipientId) => recipientId && recipientId !== actorId);
+};
+
+const notifyGroupChatUpdate = async ({
+  conversation,
+  actor,
+  activityAction,
+  text,
+}) => {
+  const recipientIds = getOtherGroupParticipantIds(conversation, actor);
 
   return Promise.all(
     recipientIds.map((recipientId) =>
@@ -253,21 +259,15 @@ const notifyGroupChatUpdate = async ({
 };
 
 const notifyGroupMeetingStarted = async ({ conversation, actor, meetingId }) => {
-  const recipientIds = Array.from(
-    new Set(
-      (conversation.participants || []).map((participant) =>
-        String(participant?._id || participant || "")
-      )
-    )
-  ).filter(Boolean);
+  const recipientIds = getOtherGroupParticipantIds(conversation, actor);
   const actorName = actor?.name || "A teammate";
 
   return Promise.all(
-    recipientIds.map(async (recipientId) => {
-      const notification = await Notification.create({
+    recipientIds.map((recipientId) =>
+      createNotification({
         recipientId,
         title: actorName,
-        actorId: actor?._id,
+        actorId: actor?._id || actor?.id || null,
         conversationId: conversation._id,
         activityAction: "started a meeting",
         text: "Meeting started",
@@ -275,11 +275,8 @@ const notifyGroupMeetingStarted = async ({ conversation, actor, meetingId }) => 
         relatedId: meetingId,
         onModel: "ChatMeeting",
         link: "",
-      });
-
-      emitNotificationToUser(recipientId, notification);
-      return notification;
-    })
+      })
+    )
   );
 };
 
